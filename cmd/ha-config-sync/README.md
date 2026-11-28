@@ -34,12 +34,13 @@ config_sync:
 
 - **The integration.** As it starts, before Home Assistant, it writes `config_sync` into `custom_components/` and tells systemd it's ready. Home Assistant loads an integration's code only as it starts, so a new version takes a restart. The integration serves HTTP on `.config_sync/api.sock`: `POST /check` runs Home Assistant's configuration check, `POST /reload` the reload services of `automation`, `script`, `scene`, or `homeassistant.reload_all`, `POST /failed` and `POST /succeeded` raise or dismiss a persistent notification and fire `config_sync_failed` or `config_sync_succeeded`, with `kind` (`deploy` or `sync`), `sha` and `message`, for automations to forward.
 - **Deploying.** Every `POLL_INTERVAL`, it asks for `BRANCH`'s head, conditional on the last one it saw, which costs no rate limit while the branch hasn't moved. A new commit waits for its `Chainguard Checks` check runs: when they fail, or none pass within `CHECKS_TIMEOUT`, it skips the commit. Once they pass, it extracts the commit's owned directories and UI files, regular files only. It takes a UI file only when Home Assistant's copy is still the last applied commit's, by its git hash, so only the repository changed it; when Home Assistant's copy is neither that one nor the commit's, the UI has edits the repository doesn't have yet, and it skips the commit and reports it, and the UI's next sync supersedes the repository's edits. It swaps what changed into place with renames, and has Home Assistant check the configuration. A refused configuration is rolled back, reported, and the commit skipped; an accepted one is reloaded, `homeassistant.reload_all` when `packages/` changed, since a package can hold any integration. It remembers the commits it applied and skipped in `.config_sync/state.json`.
+- **Reporting deploys.** Each commit it deploys or skips gets a `Home Assistant deploy` check run, beside the notification: success when deployed, or when nothing Home Assistant loads changed; skipped when its Checks failed or never passed; failure when Home Assistant refused it, the UI's edits conflict with it, or the reload failed. A run it can't create is logged, not retried. It isn't a `Chainguard Checks` run, so it doesn't count toward a commit's Checks. Only the commits it looks at get one: a commit pushed and passed over before its Checks finish has none.
 - **Syncing.** It watches the configuration directory for the UI's files, and `DEBOUNCE` after the last write, or as it starts, compares them with `BRANCH`'s by their git hashes. When they differ, it commits them on `BRANCH` through the Git Data API, moves `SYNC_BRANCH` to that commit by force, and opens a pull request if none is open. Once the commit's Checks pass, it squash-merges it, naming the commit it checked, so a newer one is never merged unchecked. When they fail, it leaves the pull request open, to show why, and reports it. When the UI's files match `BRANCH` again, it closes the pull request.
 - **Without branch protection.** It works on private repositories of GitHub's free plan, which have no rulesets or auto-merge: it waits for the Checks itself, both before merging and before deploying, whoever pushed.
 
 ## Trust
 
-- **GitHub.** It fetches a JWT-SVID for `OCTO_STS_AUDIENCE` from the Workload API and exchanges it at octo-sts, with the [Chainguard SDK](https://github.com/chainguard-dev/sdk), for a token of the repository's trust policy, `.github/chainguard/<IDENTITY>.sts.yaml`, which it reuses for 50 minutes of its hour. The policy needs `contents: write` and `pull_requests: write` to sync, and `checks: read`:
+- **GitHub.** It fetches a JWT-SVID for `OCTO_STS_AUDIENCE` from the Workload API and exchanges it at octo-sts, with the [Chainguard SDK](https://github.com/chainguard-dev/sdk), for a token of the repository's trust policy, `.github/chainguard/<IDENTITY>.sts.yaml`, which it reuses for 50 minutes of its hour. The policy needs `contents: write` and `pull_requests: write` to sync, and `checks: write` to read Checks and report deploys:
 
   ```yaml
   issuer: https://oidc.example.org
@@ -47,7 +48,7 @@ config_sync:
   permissions:
       contents: write
       pull_requests: write
-      checks: read
+      checks: write
   ```
 
   octo-sts must reach the issuer's discovery document. Whoever holds the pod's identity can push to the repository, as the pod already controls Home Assistant.

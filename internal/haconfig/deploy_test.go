@@ -89,6 +89,9 @@ func TestDeployAppliesCommitOnceChecksPass(t *testing.T) {
 	if want := []string{"deploy " + sha}; !slices.Equal(calls.succeed, want) {
 		t.Errorf("succeeded = %v, want %v", calls.succeed, want)
 	}
+	if got, want := gh.reported(sha), []string{DeployCheck + ": success: Deployed"}; !slices.Equal(got, want) {
+		t.Errorf("check runs = %q, want %q", got, want)
+	}
 
 	// Applied: the next polls, answered 304, do nothing.
 	before := gh.headRequests
@@ -177,6 +180,13 @@ func TestDeployRollsBackRefusedConfig(t *testing.T) {
 	if len(calls.failed) != 1 || !strings.Contains(calls.failed[0], "Invalid config for 'automation'") || !strings.HasPrefix(calls.failed[0], "deploy: ") {
 		t.Errorf("failed = %q, want the deploy's errors", calls.failed)
 	}
+	if got, want := gh.reported(bad), []string{DeployCheck + ": failure: Not deployed"}; !slices.Equal(got, want) {
+		t.Errorf("check runs = %q, want %q", got, want)
+	}
+	// The deploy's own failed run isn't one of the commit's Checks.
+	if checks, err := d.GitHub.Checks(ctx, bad); err != nil || checks != ChecksPassed {
+		t.Errorf("Checks = %v, %v after the deploy's failure, want passed", checks, err)
+	}
 
 	// Skipped: it isn't tried again.
 	fh.setErrors("")
@@ -206,6 +216,9 @@ func TestDeploySkipsFailedChecks(t *testing.T) {
 	}
 	if d.state.Skipped != sha {
 		t.Errorf("skipped = %q, want %q", d.state.Skipped, sha)
+	}
+	if got, want := gh.reported(sha), []string{DeployCheck + ": skipped: Not deployed"}; !slices.Equal(got, want) {
+		t.Errorf("check runs = %q, want %q", got, want)
 	}
 }
 
