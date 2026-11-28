@@ -36,6 +36,9 @@ type fakeGitHub struct {
 	checks   map[string]fakeCheck
 	pulls    map[int]*fakePull
 	nextPull int
+	// reports are the check runs created, by commit, as
+	// "<name>: <conclusion>: <title>".
+	reports map[string][]string
 	// headRequests counts the requests for a branch's head, 304s
 	// included.
 	headRequests int
@@ -65,6 +68,7 @@ func newFakeGitHub(t *testing.T) (*fakeGitHub, *GitHub) {
 		checks:   map[string]fakeCheck{},
 		pulls:    map[int]*fakePull{},
 		nextPull: 1,
+		reports:  map[string][]string{},
 	}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(srv.Close)
@@ -114,6 +118,13 @@ func (f *fakeGitHub) setChecks(sha, status, conclusion string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.checks[sha] = fakeCheck{status, conclusion}
+}
+
+// reported returns the check runs created on sha.
+func (f *fakeGitHub) reported(sha string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.reports[sha])
 }
 
 func (f *fakeGitHub) openPulls() []*fakePull {
@@ -187,7 +198,33 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 			cg.App.Slug = "chainguard"
 			runs = append(runs, cg)
 		}
+		// The deploy's own runs, as octo-sts's app, which don't count either.
+		for _, report := range f.reports[parts[1]] {
+			name, rest, _ := strings.Cut(report, ": ")
+			conclusion, _, _ := strings.Cut(rest, ": ")
+			own := run{Name: name, Status: "completed", Conclusion: conclusion}
+			own.App.Slug = "octo-sts"
+			runs = append(runs, own)
+		}
 		writeJSON(w, map[string]any{"check_runs": runs})
+	case route == "POST check-runs":
+		var req struct {
+			Name       string `json:"name"`
+			HeadSHA    string `json:"head_sha"`
+			Status     string `json:"status"`
+			Conclusion string `json:"conclusion"`
+			Output     struct {
+				Title   string `json:"title"`
+				Summary string `json:"summary"`
+			} `json:"output"`
+		}
+		f.decode(r, &req)
+		if req.Status != "completed" || req.Output.Summary == "" {
+			f.t.Errorf("check run %+v: want completed, with a summary", req)
+		}
+		f.reports[req.HeadSHA] = append(f.reports[req.HeadSHA], req.Name+": "+req.Conclusion+": "+req.Output.Title)
+		w.WriteHeader(http.StatusCreated)
+		writeJSON(w, map[string]any{"id": 1})
 	case route == "GET tarball":
 		if _, ok := f.commits[parts[1]]; !ok {
 			http.NotFound(w, r)

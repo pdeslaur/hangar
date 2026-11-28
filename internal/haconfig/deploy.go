@@ -127,9 +127,9 @@ func (d *Deployer) Poll(ctx context.Context) error {
 		if time.Since(d.pendingSince) < d.ChecksTimeout {
 			return nil
 		}
-		return d.skip(ctx, sha, fmt.Sprintf("No Checks passed on %s within %s.", sha, d.ChecksTimeout))
+		return d.skip(ctx, sha, "skipped", fmt.Sprintf("No Checks passed on %s within %s.", sha, d.ChecksTimeout))
 	case ChecksFailed:
-		return d.skip(ctx, sha, fmt.Sprintf("Checks failed on %s.", sha))
+		return d.skip(ctx, sha, "skipped", fmt.Sprintf("Checks failed on %s.", sha))
 	}
 	return d.Apply(ctx, sha)
 }
@@ -170,12 +170,12 @@ func (d *Deployer) Apply(ctx context.Context, sha string) error {
 		return err
 	}
 	if len(conflicts) > 0 {
-		return d.skip(ctx, sha, fmt.Sprintf("Both Home Assistant's UI and %s edited %s since %s. Kept the UI's edits, which its next sync commits over the repository's: redo those once it merges.", sha, strings.Join(conflicts, ", "), d.state.Applied))
+		return d.skip(ctx, sha, "failure", fmt.Sprintf("Both Home Assistant's UI and %s edited %s since %s. Kept the UI's edits, which its next sync commits over the repository's: redo those once it merges.", sha, strings.Join(conflicts, ", "), d.state.Applied))
 	}
 	changed = append(changed, ui...)
 	if len(changed) == 0 {
 		clog.InfoContext(ctx, "nothing to deploy", "sha", sha)
-		return d.applied(ctx, sha)
+		return d.applied(ctx, sha, fmt.Sprintf("Nothing Home Assistant loads changed in %s.", sha))
 	}
 
 	previous := filepath.Join(d.Dir, StateDir, "previous")
@@ -190,7 +190,7 @@ func (d *Deployer) Apply(ctx context.Context, sha string) error {
 		if err := restore(d.Dir, previous, changed); err != nil {
 			return err
 		}
-		return d.skip(ctx, sha, fmt.Sprintf("Home Assistant %s refused %s, which was rolled back:\n\n%s", version, sha, errs))
+		return d.skip(ctx, sha, "failure", fmt.Sprintf("Home Assistant %s refused %s, which was rolled back:\n\n%s", version, sha, errs))
 	}
 
 	reloads := reloadsOf(changed)
@@ -198,30 +198,45 @@ func (d *Deployer) Apply(ctx context.Context, sha string) error {
 	if err := d.Hass.Reload(ctx, reloads); err != nil {
 		// The files are valid and stay: the next reload or restart picks
 		// them up.
-		if err := d.Hass.Failed(ctx, KindDeploy, sha, fmt.Sprintf("Deployed %s, but reloading failed: %v", sha, err)); err != nil {
+		message := fmt.Sprintf("Deployed %s, but reloading failed: %v", sha, err)
+		if err := d.Hass.Failed(ctx, KindDeploy, sha, message); err != nil {
 			clog.WarnContext(ctx, "notifying", "error", err)
 		}
+		d.report(ctx, sha, "failure", "Reloading failed", message)
 		d.state.Applied = sha
 		return errors.Join(err, d.save())
 	}
-	return d.applied(ctx, sha)
+	return d.applied(ctx, sha, fmt.Sprintf("Deployed %s to Home Assistant %s: changed %s, and reloaded %s.", sha, version, strings.Join(changed, ", "), strings.Join(reloads, ", ")))
 }
 
-func (d *Deployer) applied(ctx context.Context, sha string) error {
+// applied records sha as deployed, and reports it with summary.
+func (d *Deployer) applied(ctx context.Context, sha, summary string) error {
 	if err := d.Hass.Succeeded(ctx, KindDeploy, sha); err != nil {
 		clog.WarnContext(ctx, "notifying", "error", err)
 	}
+	d.report(ctx, sha, "success", "Deployed", summary)
 	d.state.Applied = sha
 	return d.save()
 }
 
-func (d *Deployer) skip(ctx context.Context, sha, message string) error {
+// skip records sha as skipped, and reports it with conclusion, skipped or
+// failure, and message.
+func (d *Deployer) skip(ctx context.Context, sha, conclusion, message string) error {
 	clog.WarnContext(ctx, "skipping", "sha", sha, "reason", message)
 	if err := d.Hass.Failed(ctx, KindDeploy, sha, message); err != nil {
 		clog.WarnContext(ctx, "notifying", "error", err)
 	}
+	d.report(ctx, sha, conclusion, "Not deployed", message)
 	d.state.Skipped = sha
 	return d.save()
+}
+
+// report adds the deploy's check run to sha. A deploy doesn't fail on it:
+// Home Assistant's notification already told.
+func (d *Deployer) report(ctx context.Context, sha, conclusion, title, summary string) {
+	if err := d.GitHub.Report(ctx, sha, conclusion, title, summary); err != nil {
+		clog.WarnContext(ctx, "reporting the deploy's check run", "sha", sha, "error", err)
+	}
 }
 
 // reloadsOf returns the reloads the changed directories and UI files need,

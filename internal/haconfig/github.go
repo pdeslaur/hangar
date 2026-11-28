@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/go-github/v93/github"
 )
@@ -76,6 +77,24 @@ func (g *GitHub) Checks(ctx context.Context, sha string) (ChecksState, error) {
 		state = ChecksPassed
 	}
 	return state, nil
+}
+
+// DeployCheck names the check run reporting a commit's deploy. Checks
+// ignores it, as it isn't a Chainguard Checks run.
+const DeployCheck = "Home Assistant deploy"
+
+// Report adds a completed DeployCheck run to sha: conclusion is success,
+// skipped or failure, and title and summary its output.
+func (g *GitHub) Report(ctx context.Context, sha, conclusion, title, summary string) error {
+	_, _, err := g.Client.Checks.CreateCheckRun(ctx, g.Owner, g.Repo, github.CreateCheckRunOptions{
+		Name:        DeployCheck,
+		HeadSHA:     sha,
+		Status:      new("completed"),
+		Conclusion:  new(conclusion),
+		CompletedAt: &github.Timestamp{Time: time.Now()},
+		Output:      &github.CheckRunOutput{Title: new(title), Summary: new(summary)},
+	})
+	return err
 }
 
 // Tarball returns sha's tarball, a gzipped tar whose entries are all under
