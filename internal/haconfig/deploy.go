@@ -27,6 +27,7 @@ var Owned = map[string]string{
 	"scripts":     ReloadScript,
 	"scenes":      ReloadScene,
 	"packages":    ReloadAll,
+	"dashboards":  ReloadNone,
 }
 
 // UIFiles are the files Home Assistant's UI editors write, by the reload a
@@ -195,6 +196,9 @@ func (d *Deployer) Apply(ctx context.Context, sha string) error {
 
 	reloads := reloadsOf(changed)
 	clog.InfoContext(ctx, "deployed", "sha", sha, "changed", changed, "reloads", reloads)
+	if len(reloads) == 0 {
+		return d.applied(ctx, sha, fmt.Sprintf("Deployed %s to Home Assistant %s: changed %s, which needs no reload.", sha, version, strings.Join(changed, ", ")))
+	}
 	if err := d.Hass.Reload(ctx, reloads); err != nil {
 		// The files are valid and stay: the next reload or restart picks
 		// them up.
@@ -240,7 +244,8 @@ func (d *Deployer) report(ctx context.Context, sha, conclusion, title, summary s
 }
 
 // reloadsOf returns the reloads the changed directories and UI files need,
-// each once: all of them at once when packages changed.
+// each once: all of them at once when packages changed, and none for
+// dashboards.
 func reloadsOf(changed []string) []string {
 	var reloads []string
 	for _, name := range changed {
@@ -251,7 +256,7 @@ func reloadsOf(changed []string) []string {
 		if reload == ReloadAll {
 			return []string{ReloadAll}
 		}
-		if !slices.Contains(reloads, reload) {
+		if reload != ReloadNone && !slices.Contains(reloads, reload) {
 			reloads = append(reloads, reload)
 		}
 	}

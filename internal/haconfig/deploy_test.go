@@ -131,6 +131,8 @@ func TestDeployReloadsWhatChanged(t *testing.T) {
 	apply(map[string]string{"scripts/bed.yaml": "bed: {}\n", "scenes/movie.yaml": "- name: movie\n"})
 	apply(map[string]string{"scripts/bed.yaml": "bed: {}\n", "scenes/movie.yaml": "- name: movie\n", "README.md": "only this"})
 	apply(map[string]string{"scripts/bed.yaml": "bed: {}\n", "packages/lights.yaml": "light: []\n"})
+	apply(map[string]string{"scripts/bed.yaml": "bed: {}\n", "packages/lights.yaml": "light: []\n", "dashboards/home.yaml": "views: []\n"})
+	apply(map[string]string{"scripts/bed.yaml": "bed:\n", "packages/lights.yaml": "light: []\n", "dashboards/home.yaml": "views: [{}]\n"})
 
 	want := [][]string{
 		{ReloadScene, ReloadScript},
@@ -139,12 +141,18 @@ func TestDeployReloadsWhatChanged(t *testing.T) {
 		// A package can hold anything: everything, once. The scene's
 		// removal rides along.
 		{ReloadAll},
+		// Home Assistant reads a changed dashboard again by itself: no
+		// reload for the dashboard alone, nor beside a script.
+		{ReloadScript},
 	}
 	if got := fh.calls().reloads; !slices.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("reloads = %v, want %v", got, want)
 	}
 	if _, err := os.Stat(filepath.Join(d.Dir, "scenes", "movie.yaml")); err == nil {
 		t.Error("scenes/movie.yaml, removed from the repository, still deployed")
+	}
+	if got, err := os.ReadFile(filepath.Join(d.Dir, "dashboards", "home.yaml")); err != nil || string(got) != "views: [{}]\n" {
+		t.Errorf("dashboards/home.yaml = %q, %v; want the last commit's", got, err)
 	}
 }
 

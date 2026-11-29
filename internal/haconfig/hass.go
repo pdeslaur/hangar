@@ -26,6 +26,9 @@ const (
 	ReloadScene      = "scene"
 	// ReloadAll reloads every integration configured in YAML, for packages.
 	ReloadAll = "all"
+	// ReloadNone reloads nothing, for YAML dashboards, which Home Assistant
+	// reads again once their file's modification time passes its copy's.
+	ReloadNone = ""
 )
 
 // Hass is the config_sync integration, inside Home Assistant, reached on its
