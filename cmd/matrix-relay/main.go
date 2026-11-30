@@ -68,16 +68,18 @@ func run(ctx context.Context, cfg *config) error {
 		HTTP:     &http.Client{Timeout: 30 * time.Second},
 	}
 
-	r, err := relay.Open(ctx, relay.Config{
-		HomeserverURL:           cfg.HomeserverURL,
-		StoreDir:                cfg.StoreDir,
-		Login:                   login.Login,
-		ReplaceCrossSigningKeys: login.ReplaceCrossSigningKeys,
-		Allowed:                 cfg.AllowedUsers,
-		InboundURL:              cfg.InboundURL,
-		HTTP:                    &http.Client{Timeout: 10 * time.Second},
-		// mautrix logs warnings and errors as JSON.
-		Log: zerolog.New(os.Stderr).Level(zerolog.WarnLevel).With().Timestamp().Str("component", "mautrix").Logger(),
+	r, err := retry(ctx, time.Second, 30*time.Second, func() (*relay.Relay, error) {
+		return relay.Open(ctx, relay.Config{
+			HomeserverURL:           cfg.HomeserverURL,
+			StoreDir:                cfg.StoreDir,
+			Login:                   login.Login,
+			ReplaceCrossSigningKeys: login.ReplaceCrossSigningKeys,
+			Allowed:                 cfg.AllowedUsers,
+			InboundURL:              cfg.InboundURL,
+			HTTP:                    &http.Client{Timeout: 10 * time.Second},
+			// mautrix logs warnings and errors as JSON.
+			Log: zerolog.New(os.Stderr).Level(zerolog.WarnLevel).With().Timestamp().Str("component", "mautrix").Logger(),
+		})
 	})
 	if err != nil {
 		return err
@@ -118,4 +120,25 @@ func run(ctx context.Context, cfg *config) error {
 		return err
 	}
 	return <-synced
+}
+
+// retry calls open until it succeeds or ctx is done, waiting first between
+// attempts, then twice as long each time, up to most. The homeserver and
+// tuwunel-svid-sts may be restarting when the relay starts: it waits for
+// them, without telling systemd it's ready, rather than exiting.
+func retry[T any](ctx context.Context, first, most time.Duration, open func() (T, error)) (T, error) {
+	wait := first
+	for {
+		v, err := open()
+		if err == nil {
+			return v, nil
+		}
+		clog.WarnContext(ctx, "opening, retrying", "error", err, "in", wait)
+		select {
+		case <-ctx.Done():
+			return v, errors.Join(err, ctx.Err())
+		case <-time.After(wait):
+		}
+		wait = min(wait*2, most)
+	}
 }
