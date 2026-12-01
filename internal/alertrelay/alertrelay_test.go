@@ -219,7 +219,7 @@ func TestSweep(t *testing.T) {
 	if err := f.relay.Sweep(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	f.wantSent("💚 (no update since 2026-11-28T12:04:00Z) HostLogsSilent: web01 sent no logs")
+	f.wantSent("💚 HostLogsSilent: web01 sent no logs (no update since 2026-11-28T12:04:00Z)")
 
 	if err := f.relay.Sweep(t.Context()); err != nil {
 		t.Fatal(err)
@@ -292,7 +292,7 @@ func TestFormat(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := format(firingMark, tc.labels, tc.annotations); got != tc.want {
+			if got := format(firingMark, tc.labels, tc.annotations, ""); got != tc.want {
 				t.Errorf("got %q, want %q", got, tc.want)
 			}
 		})

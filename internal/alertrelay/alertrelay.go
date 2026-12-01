@@ -114,13 +114,13 @@ func (r *Relay) handle(ctx context.Context, a Alert) error {
 		return nil
 	case resolved:
 		if notifyResolved(a.Annotations) {
-			if err := r.Send(ctx, format(resolvedMark, a.Labels, a.Annotations)); err != nil {
+			if err := r.Send(ctx, format(resolvedMark, a.Labels, a.Annotations, "")); err != nil {
 				return err
 			}
 		}
 		return r.Store.Resolve(ctx, string(labels))
 	case !firing:
-		if err := r.Send(ctx, format(firingMark, a.Labels, a.Annotations)); err != nil {
+		if err := r.Send(ctx, format(firingMark, a.Labels, a.Annotations, "")); err != nil {
 			return err
 		}
 	}
@@ -146,8 +146,8 @@ func (r *Relay) Sweep(ctx context.Context) error {
 			return err
 		}
 		if notifyResolved(annotations) {
-			status := resolvedMark + " (no update since " + s.EndsAt.UTC().Format(time.RFC3339) + ")"
-			if err := r.Send(ctx, format(status, labels, annotations)); err != nil {
+			note := "no update since " + s.EndsAt.UTC().Format(time.RFC3339)
+			if err := r.Send(ctx, format(resolvedMark, labels, annotations, note)); err != nil {
 				return err
 			}
 		}
@@ -175,9 +175,9 @@ var engineLabels = map[string]bool{
 }
 
 // format returns an alert's message: its status and name, then its summary,
-// or, without one, its labels but the engine's, and its description on the
-// lines after.
-func format(status string, labels, annotations map[string]string) string {
+// or, without one, its labels but the engine's, then note in parentheses, if
+// any, and its description on the lines after.
+func format(status string, labels, annotations map[string]string, note string) string {
 	msg := status + " " + cmp.Or(labels["alertname"], "alert")
 	if summary := annotations["summary"]; summary != "" {
 		msg += ": " + summary
@@ -191,6 +191,9 @@ func format(status string, labels, annotations map[string]string) string {
 		if len(pairs) > 0 {
 			msg += " {" + strings.Join(pairs, ", ") + "}"
 		}
+	}
+	if note != "" {
+		msg += " (" + note + ")"
 	}
 	if description := annotations["description"]; description != "" {
 		msg += "\n" + description
