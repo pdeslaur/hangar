@@ -140,7 +140,7 @@ func TestNotifyResolvedFalse(t *testing.T) {
 	f := newFixture(t)
 	a := f.firing("SSHWithoutSecurityKey", map[string]string{"notify_resolved": "false"})
 	f.postAlerts(a)
-	f.wantSent("💔 SSHWithoutSecurityKey {host=web01}")
+	f.wantSent("🔔 SSHWithoutSecurityKey {host=web01}")
 	f.postAlerts(f.resolved(a))
 	f.wantSent()
 	if firing, err := f.relay.Store.Firing(t.Context(), `{"alertname":"SSHWithoutSecurityKey","host":"web01"}`); err != nil || firing {
