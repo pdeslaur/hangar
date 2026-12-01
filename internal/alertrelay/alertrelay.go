@@ -24,6 +24,12 @@ import (
 // maxAlerts bounds a request of alerts.
 const maxAlerts = 1 << 20
 
+// A message starts with its alert's status, as Gatus marks its own.
+const (
+	firingMark   = "💔"
+	resolvedMark = "💚"
+)
+
 // Alert is one of the alerts Alertmanager's API takes.
 type Alert struct {
 	Labels      map[string]string `json:"labels"`
@@ -108,13 +114,13 @@ func (r *Relay) handle(ctx context.Context, a Alert) error {
 		return nil
 	case resolved:
 		if notifyResolved(a.Annotations) {
-			if err := r.Send(ctx, format("RESOLVED", a.Labels, a.Annotations)); err != nil {
+			if err := r.Send(ctx, format(resolvedMark, a.Labels, a.Annotations, "")); err != nil {
 				return err
 			}
 		}
 		return r.Store.Resolve(ctx, string(labels))
 	case !firing:
-		if err := r.Send(ctx, format("FIRING", a.Labels, a.Annotations)); err != nil {
+		if err := r.Send(ctx, format(firingMark, a.Labels, a.Annotations, "")); err != nil {
 			return err
 		}
 	}
@@ -140,8 +146,8 @@ func (r *Relay) Sweep(ctx context.Context) error {
 			return err
 		}
 		if notifyResolved(annotations) {
-			status := "RESOLVED (no update since " + s.EndsAt.UTC().Format(time.RFC3339) + ")"
-			if err := r.Send(ctx, format(status, labels, annotations)); err != nil {
+			note := "no update since " + s.EndsAt.UTC().Format(time.RFC3339)
+			if err := r.Send(ctx, format(resolvedMark, labels, annotations, note)); err != nil {
 				return err
 			}
 		}
@@ -169,9 +175,9 @@ var engineLabels = map[string]bool{
 }
 
 // format returns an alert's message: its status and name, then its summary,
-// or, without one, its labels but the engine's, and its description on the
-// lines after.
-func format(status string, labels, annotations map[string]string) string {
+// or, without one, its labels but the engine's, then note in parentheses, if
+// any, and its description on the lines after.
+func format(status string, labels, annotations map[string]string, note string) string {
 	msg := status + " " + cmp.Or(labels["alertname"], "alert")
 	if summary := annotations["summary"]; summary != "" {
 		msg += ": " + summary
@@ -186,13 +192,16 @@ func format(status string, labels, annotations map[string]string) string {
 			msg += " {" + strings.Join(pairs, ", ") + "}"
 		}
 	}
+	if note != "" {
+		msg += " (" + note + ")"
+	}
 	if description := annotations["description"]; description != "" {
 		msg += "\n" + description
 	}
 	return msg
 }
 
-// Sender posts messages to a room through matrix-relay's /send, as notices.
+// Sender posts messages to a room through matrix-relay's /send.
 type Sender struct {
 	URL  string
 	Room string
@@ -201,7 +210,7 @@ type Sender struct {
 
 // Send posts body.
 func (s *Sender) Send(ctx context.Context, body string) error {
-	msg, err := json.Marshal(map[string]any{"room": s.Room, "body": body, "notice": true})
+	msg, err := json.Marshal(map[string]any{"room": s.Room, "body": body})
 	if err != nil {
 		return err
 	}
