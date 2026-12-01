@@ -7,15 +7,15 @@ Sends a rule engine's alerts to a [Matrix](https://matrix.org) room, through [ma
 - **Once per change.** An engine sends every firing alert again at each evaluation. alert-relay keys an alert by its labels and sends a message only when one starts firing or resolves; a repeat only moves its end.
 - **Recorded once sent.** An alert is recorded as firing, or forgotten as resolved, only once its message is sent. It answers 502 when sending fails, and the engine's next evaluation sends the alert again, which retries it.
 - **Kept across restarts.** What's firing is in a SQLite database in `STORE_DIR`. Neither its restart nor the engine's, which sends everything firing again, sends anything twice.
-- **Expiry.** An engine gives a firing alert an end, `endsAt`, which it moves with each repeat. Every `SWEEP_INTERVAL`, alert-relay resolves the alerts whose end passed with no update, saying so: `RESOLVED (no update since …)`. That's an engine that stopped, or a resolution sent while alert-relay was down.
+- **Expiry.** An engine gives a firing alert an end, `endsAt`, which it moves with each repeat. Every `SWEEP_INTERVAL`, alert-relay resolves the alerts whose end passed with no update, saying so: `💚 (no update since …)`. That's an engine that stopped, or a resolution sent while alert-relay was down.
 - **One-off events.** A rule counting events over a window, such as each SSH login, fires when one happens and resolves once it ages out of the window. Annotated `notify_resolved: "false"`, its resolution sends nothing.
 
-Messages are sent as notices, `m.notice`, which clients show as a bot's:
+Messages are sent as plain text, `m.text`, starting with 💔 as an alert fires and 💚 as it resolves:
 
 ```
-FIRING HostLogsSilent: web01 sent no logs for 15 minutes
-RESOLVED HostLogsSilent: web01 sent no logs for 15 minutes
-FIRING SSHWithoutSecurityKey {host=web01, src=192.0.2.10, user=alice}
+💔 HostLogsSilent: web01 sent no logs for 15 minutes
+💚 HostLogsSilent: web01 sent no logs for 15 minutes
+💔 SSHWithoutSecurityKey {host=web01, src=192.0.2.10, user=alice}
 ```
 
 The alert's `summary` annotation follows its name, or, without one, its other labels but those the engine adds: `alertgroup`, and `stats_result`, the name of a LogsQL rule's stats result. A `description` annotation follows on the lines after.

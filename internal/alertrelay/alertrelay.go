@@ -24,6 +24,12 @@ import (
 // maxAlerts bounds a request of alerts.
 const maxAlerts = 1 << 20
 
+// A message starts with its alert's status, as Gatus marks its own.
+const (
+	firingMark   = "💔"
+	resolvedMark = "💚"
+)
+
 // Alert is one of the alerts Alertmanager's API takes.
 type Alert struct {
 	Labels      map[string]string `json:"labels"`
@@ -108,13 +114,13 @@ func (r *Relay) handle(ctx context.Context, a Alert) error {
 		return nil
 	case resolved:
 		if notifyResolved(a.Annotations) {
-			if err := r.Send(ctx, format("RESOLVED", a.Labels, a.Annotations)); err != nil {
+			if err := r.Send(ctx, format(resolvedMark, a.Labels, a.Annotations)); err != nil {
 				return err
 			}
 		}
 		return r.Store.Resolve(ctx, string(labels))
 	case !firing:
-		if err := r.Send(ctx, format("FIRING", a.Labels, a.Annotations)); err != nil {
+		if err := r.Send(ctx, format(firingMark, a.Labels, a.Annotations)); err != nil {
 			return err
 		}
 	}
@@ -140,7 +146,7 @@ func (r *Relay) Sweep(ctx context.Context) error {
 			return err
 		}
 		if notifyResolved(annotations) {
-			status := "RESOLVED (no update since " + s.EndsAt.UTC().Format(time.RFC3339) + ")"
+			status := resolvedMark + " (no update since " + s.EndsAt.UTC().Format(time.RFC3339) + ")"
 			if err := r.Send(ctx, format(status, labels, annotations)); err != nil {
 				return err
 			}
@@ -192,7 +198,7 @@ func format(status string, labels, annotations map[string]string) string {
 	return msg
 }
 
-// Sender posts messages to a room through matrix-relay's /send, as notices.
+// Sender posts messages to a room through matrix-relay's /send.
 type Sender struct {
 	URL  string
 	Room string
@@ -201,7 +207,7 @@ type Sender struct {
 
 // Send posts body.
 func (s *Sender) Send(ctx context.Context, body string) error {
-	msg, err := json.Marshal(map[string]any{"room": s.Room, "body": body, "notice": true})
+	msg, err := json.Marshal(map[string]any{"room": s.Room, "body": body, })
 	if err != nil {
 		return err
 	}

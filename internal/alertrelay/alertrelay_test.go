@@ -111,7 +111,7 @@ func TestFiresOnceAndResolvesOnce(t *testing.T) {
 	a := f.firing("HostLogsSilent", map[string]string{"summary": "web01 sent no logs for 15 minutes"})
 
 	f.postAlerts(a)
-	f.wantSent("FIRING HostLogsSilent: web01 sent no logs for 15 minutes")
+	f.wantSent("💔 HostLogsSilent: web01 sent no logs for 15 minutes")
 
 	f.now = f.now.Add(time.Minute)
 	f.postAlerts(f.firing("HostLogsSilent", a.Annotations))
@@ -119,7 +119,7 @@ func TestFiresOnceAndResolvesOnce(t *testing.T) {
 
 	f.now = f.now.Add(time.Minute)
 	f.postAlerts(f.resolved(a))
-	f.wantSent("RESOLVED HostLogsSilent: web01 sent no logs for 15 minutes")
+	f.wantSent("💚 HostLogsSilent: web01 sent no logs for 15 minutes")
 
 	// vmalert sends a resolution more than once.
 	f.postAlerts(f.resolved(a))
@@ -127,7 +127,7 @@ func TestFiresOnceAndResolvesOnce(t *testing.T) {
 
 	// Firing again is news again.
 	f.postAlerts(f.firing("HostLogsSilent", a.Annotations))
-	f.wantSent("FIRING HostLogsSilent: web01 sent no logs for 15 minutes")
+	f.wantSent("💔 HostLogsSilent: web01 sent no logs for 15 minutes")
 }
 
 func TestResolvedNeverFiring(t *testing.T) {
@@ -140,7 +140,7 @@ func TestNotifyResolvedFalse(t *testing.T) {
 	f := newFixture(t)
 	a := f.firing("SSHWithoutSecurityKey", map[string]string{"notify_resolved": "false"})
 	f.postAlerts(a)
-	f.wantSent("FIRING SSHWithoutSecurityKey {host=web01}")
+	f.wantSent("💔 SSHWithoutSecurityKey {host=web01}")
 	f.postAlerts(f.resolved(a))
 	f.wantSent()
 	if firing, err := f.relay.Store.Firing(t.Context(), `{"alertname":"SSHWithoutSecurityKey","host":"web01"}`); err != nil || firing {
@@ -158,7 +158,7 @@ func TestFailedSendIsRetried(t *testing.T) {
 	}
 	f.fail = false
 	f.postAlerts(a)
-	f.wantSent("FIRING HostLogsSilent {host=web01}")
+	f.wantSent("💔 HostLogsSilent {host=web01}")
 
 	f.fail = true
 	if code := f.post(mustJSON(t, []Alert{f.resolved(a)})); code != http.StatusBadGateway {
@@ -166,7 +166,7 @@ func TestFailedSendIsRetried(t *testing.T) {
 	}
 	f.fail = false
 	f.postAlerts(f.resolved(a))
-	f.wantSent("RESOLVED HostLogsSilent {host=web01}")
+	f.wantSent("💚 HostLogsSilent {host=web01}")
 }
 
 func TestSurvivesRestart(t *testing.T) {
@@ -180,7 +180,7 @@ func TestSurvivesRestart(t *testing.T) {
 	f.postAlerts(f.firing("HostLogsSilent", nil))
 	f.wantSent()
 	f.postAlerts(f.resolved(a))
-	f.wantSent("RESOLVED HostLogsSilent {host=web01}")
+	f.wantSent("💚 HostLogsSilent {host=web01}")
 }
 
 func TestSameLabelsInAnyOrder(t *testing.T) {
@@ -192,7 +192,7 @@ func TestSameLabelsInAnyOrder(t *testing.T) {
 	if code := f.post(`[{"labels":{"host":"web01","alertname":"A"},"endsAt":"` + end + `"}]`); code != http.StatusOK {
 		t.Fatalf("answered %d", code)
 	}
-	f.wantSent("FIRING A {host=web01}")
+	f.wantSent("💔 A {host=web01}")
 }
 
 func TestSweep(t *testing.T) {
@@ -219,7 +219,7 @@ func TestSweep(t *testing.T) {
 	if err := f.relay.Sweep(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	f.wantSent("RESOLVED (no update since 2026-11-28T12:04:00Z) HostLogsSilent: web01 sent no logs")
+	f.wantSent("💚 (no update since 2026-11-28T12:04:00Z) HostLogsSilent: web01 sent no logs")
 
 	if err := f.relay.Sweep(t.Context()); err != nil {
 		t.Fatal(err)
@@ -228,7 +228,7 @@ func TestSweep(t *testing.T) {
 
 	// Swept, firing again is news again.
 	f.postAlerts(f.firing("HostLogsSilent", silent.Annotations))
-	f.wantSent("FIRING HostLogsSilent: web01 sent no logs")
+	f.wantSent("💔 HostLogsSilent: web01 sent no logs")
 }
 
 func TestRefusesRequests(t *testing.T) {
@@ -273,26 +273,26 @@ func TestFormat(t *testing.T) {
 			name:        "summary",
 			labels:      map[string]string{"alertname": "A", "host": "web01"},
 			annotations: map[string]string{"summary": "something happened"},
-			want:        "FIRING A: something happened",
+			want:        "💔 A: something happened",
 		},
 		{
 			name:   "labels without a summary, the engine's left out",
 			labels: map[string]string{"alertname": "A", "alertgroup": "ssh", "stats_result": "logins", "src": "192.0.2.10", "host": "web01"},
-			want:   "FIRING A {host=web01, src=192.0.2.10}",
+			want:   "💔 A {host=web01, src=192.0.2.10}",
 		},
 		{
 			name:        "description",
 			labels:      map[string]string{"alertname": "A"},
 			annotations: map[string]string{"summary": "s", "description": "line one\nline two"},
-			want:        "FIRING A: s\nline one\nline two",
+			want:        "💔 A: s\nline one\nline two",
 		},
 		{
 			name: "no name",
-			want: "FIRING alert",
+			want: "💔 alert",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := format("FIRING", tc.labels, tc.annotations); got != tc.want {
+			if got := format(firingMark, tc.labels, tc.annotations); got != tc.want {
 				t.Errorf("got %q, want %q", got, tc.want)
 			}
 		})
@@ -319,16 +319,16 @@ func TestSender(t *testing.T) {
 	defer srv.Close()
 	s := &Sender{URL: srv.URL + "/send", Room: "#alerts:example.org", HTTP: srv.Client()}
 
-	if err := s.Send(t.Context(), "FIRING A"); err != nil {
+	if err := s.Send(t.Context(), "💔 A"); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"room": "#alerts:example.org", "body": "FIRING A", "notice": true}
+	want := map[string]any{"room": "#alerts:example.org", "body": "💔 A"}
 	if mustJSON(t, got) != mustJSON(t, want) {
 		t.Errorf("sent %v, want %v", got, want)
 	}
 
 	status = http.StatusForbidden
-	if err := s.Send(t.Context(), "FIRING A"); err == nil || !strings.Contains(err.Error(), "403") || !strings.Contains(err.Error(), "not in the room") {
+	if err := s.Send(t.Context(), "💔 A"); err == nil || !strings.Contains(err.Error(), "403") || !strings.Contains(err.Error(), "not in the room") {
 		t.Errorf("error %v, want the status and the answer", err)
 	}
 }
