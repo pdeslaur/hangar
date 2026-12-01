@@ -207,7 +207,7 @@ type Sender struct {
 
 // Send posts body.
 func (s *Sender) Send(ctx context.Context, body string) error {
-	msg, err := json.Marshal(map[string]any{"room": s.Room, "body": body, })
+	msg, err := json.Marshal(map[string]any{"room": s.Room, "body": body})
 	if err != nil {
 		return err
 	}
