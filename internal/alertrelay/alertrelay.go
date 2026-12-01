@@ -24,10 +24,12 @@ import (
 // maxAlerts bounds a request of alerts.
 const maxAlerts = 1 << 20
 
-// A message starts with its alert's status, as Gatus marks its own.
+// A message starts with its alert's status, as Gatus marks its own, or,
+// for a one-off event, whose resolution sends nothing, with a bell.
 const (
 	firingMark   = "💔"
 	resolvedMark = "💚"
+	eventMark    = "🔔"
 )
 
 // Alert is one of the alerts Alertmanager's API takes.
@@ -120,7 +122,11 @@ func (r *Relay) handle(ctx context.Context, a Alert) error {
 		}
 		return r.Store.Resolve(ctx, string(labels))
 	case !firing:
-		if err := r.Send(ctx, format(firingMark, a.Labels, a.Annotations, "")); err != nil {
+		mark := firingMark
+		if !notifyResolved(a.Annotations) {
+			mark = eventMark
+		}
+		if err := r.Send(ctx, format(mark, a.Labels, a.Annotations, "")); err != nil {
 			return err
 		}
 	}
