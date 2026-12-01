@@ -2,8 +2,8 @@ chainguard.dev/go-grpc-kit v0.20.0 h1:MDwZtTlUlMSMEPcoi9m8tnu4g+M88T1toUZ3Th/+0G
 chainguard.dev/go-grpc-kit v0.20.0/go.mod h1:ocuwyRX9tqRRvJkS3/ZkDYGMnl+6FLC4bvF0cm6DGsk=
 chainguard.dev/go-oidctest v0.4.0 h1:B9YTfoa1WtsrEg0wnFeSP7i9tth0LO+GICm2j8HOgWI=
 chainguard.dev/go-oidctest v0.4.0/go.mod h1:IIic4S3je1I7Acy3bqPtaSPefGEsQDzUp7NJF35MPV4=
-chainguard.dev/sdk v0.4.3 h1:0zf+tNzIM3rJp4vWjfjEXaJyCOhPApnVN5yXouH1pLU=
-chainguard.dev/sdk v0.4.3/go.mod h1:vzHFf7Kr4Do/keu2ukAQC3Ig/3flsy57YHOSUi6XZjs=
+chainguard.dev/sdk v0.4.4 h1:2mzjH3CrfM48glP4Z8DuqHU8qoMRJj05R0qa+Ojpef4=
+chainguard.dev/sdk v0.4.4/go.mod h1:vzHFf7Kr4Do/keu2ukAQC3Ig/3flsy57YHOSUi6XZjs=
 cloud.google.com/go/auth v0.24.1-0.20261001053825-dbc26066f70a h1:jW1ZLFy9oa5ai8LOI40z6s+DL1cO/L1KSm9hVGnibn8=
 cloud.google.com/go/auth v0.24.1-0.20261001053825-dbc26066f70a/go.mod h1:1dmBXa9xfBvBr39ZnDUDkaaA91ccq9CcqENDgJA4d7c=
 cloud.google.com/go/auth/oauth2adapt v0.3.0 h1:FY8oSZpCYoUNv6QxVODuMjQz4IlSOVeiQtZ08vLPz88=
@@ -40,8 +40,8 @@ github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.14 h1:+uYcwTJB
 github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.14/go.mod h1:POa4UPRV0vUNxPl2brT7/TmPHsFZvKP86DT0eTxV9C4=
 github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.14 h1:CWUq3u37DMC2zmYrGcDB/z/jwhzM1Te/+Jcdif2ruH4=
 github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.14/go.mod h1:LVGrFyfnwjZAySQFrjb+RcFomBHFgzwR+b5FVrPpcnI=
-github.com/aws/aws-sdk-go-v2/service/s3 v1.116.2 h1:ueJDp7iBzU4PPo+kRHdkgAXWQ0MNELoebDHSnPinVWg=
-github.com/aws/aws-sdk-go-v2/service/s3 v1.116.2/go.mod h1:AJxrBhiUkirKaX6X4SwyQQYcYy66zrcpAKrhvevekWY=
+github.com/aws/aws-sdk-go-v2/service/s3 v1.117.0 h1:NFkhhMGBWcXIG/WbJh9rH/aEf0fr6F4ZvG3kfKQiQ5I=
+github.com/aws/aws-sdk-go-v2/service/s3 v1.117.0/go.mod h1:AJxrBhiUkirKaX6X4SwyQQYcYy66zrcpAKrhvevekWY=
 github.com/aws/aws-sdk-go-v2/service/signin v1.14.2 h1:jY6/9VqXDU4CBpd4RkG12VvbOWKEP3jNo5wZnz1rFSE=
 github.com/aws/aws-sdk-go-v2/service/signin v1.14.2/go.mod h1:InhTMDzNCNRSILLyYU2jepaIzKRK/Oj0QaKwJeCVWcA=
 github.com/aws/aws-sdk-go-v2/service/sso v1.39.7 h1:M+J+44edhVK8f9Y0U9owjPOfGjBmH9lrY4xHoLbK22g=
