@@ -1,7 +1,7 @@
 version: 1
 
-# default's, and docker, for the tests that run Jellyfin, tuwunel and Home
-# Assistant.
+# default's, and docker for the tests that run Jellyfin, tuwunel and Home
+# Assistant, with what ci/dockerd.sh needs to give it a filesystem.
 environment:
   packages:
     - go-1.27
@@ -11,6 +11,7 @@ environment:
     - e2fsprogs
     - mount
   vars:
+    # goolm is mautrix's olm in Go; without it, mautrix needs libolm and cgo.
     GOFLAGS: -tags=goolm
   caches:
     gobuild: {}
