@@ -132,6 +132,72 @@ func (c *Client) CreateUser(ctx context.Context, name string) (string, error) {
 	return user.ID, nil
 }
 
+// policy returns the policy of the user userID, as Jellyfin answers it: every
+// field, for MakeAdministrator to send back whole.
+func (c *Client) policy(ctx context.Context, userID string) (map[string]any, error) {
+	var user struct{ Policy map[string]any }
+	if err := c.Do(ctx, http.MethodGet, "/Users/"+url.PathEscape(userID), TokenHeader(c.Key), nil, &user); err != nil {
+		return nil, err
+	}
+	if user.Policy == nil {
+		return nil, fmt.Errorf("jellyfin: user %s: no policy in the response", userID)
+	}
+	return user.Policy, nil
+}
+
+// IsAdministrator reports whether the user userID is an administrator.
+func (c *Client) IsAdministrator(ctx context.Context, userID string) (bool, error) {
+	policy, err := c.policy(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	admin, _ := policy["IsAdministrator"].(bool)
+	return admin, nil
+}
+
+// MakeAdministrator makes the user userID an administrator, keeping the rest
+// of its policy: Jellyfin replaces a user's whole policy.
+func (c *Client) MakeAdministrator(ctx context.Context, userID string) error {
+	policy, err := c.policy(ctx, userID)
+	if err != nil {
+		return err
+	}
+	policy["IsAdministrator"] = true
+	return c.Do(ctx, http.MethodPost, "/Users/"+url.PathEscape(userID)+"/Policy", TokenHeader(c.Key), policy, nil)
+}
+
+// ErrNotAdministrator is ServiceUser's error for a user that exists without
+// being an administrator.
+var ErrNotAdministrator = errors.New("jellyfin: not an administrator")
+
+// ServiceUser returns the ID of the administrator called name, creating it
+// as one if Jellyfin has no user of that name. A user of that name that
+// isn't an administrator is ErrNotAdministrator: someone else may use it,
+// and it isn't made one.
+func (c *Client) ServiceUser(ctx context.Context, name string) (string, error) {
+	id, err := c.UserID(ctx, name)
+	if errors.Is(err, ErrNoUser) {
+		if id, err = c.CreateUser(ctx, name); err != nil {
+			return "", err
+		}
+		if err := c.MakeAdministrator(ctx, id); err != nil {
+			return "", fmt.Errorf("making the new user %q an administrator: %w", name, err)
+		}
+		return id, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	admin, err := c.IsAdministrator(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if !admin {
+		return "", fmt.Errorf("%w: user %q", ErrNotAdministrator, name)
+	}
+	return id, nil
+}
+
 // Ready returns nil once Jellyfin has started. While it starts, a setup
 // server answers /System/Info/Public and 503 to everything else.
 func (c *Client) Ready(ctx context.Context) error {

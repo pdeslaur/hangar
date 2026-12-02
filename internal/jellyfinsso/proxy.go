@@ -53,13 +53,35 @@ var forwardedHeaders = []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Hos
 type Proxy struct {
 	apps  *Apps
 	proxy *httputil.ReverseProxy
+	// service, if set, is who a request carrying a token that isn't a live
+	// jellyfin-sso token's acts as.
+	service *Service
 }
 
 // NewProxy returns a Proxy to the Jellyfin at target, its sessions in
 // apps.Sessions and its apps signed in by apps.
 func NewProxy(target *url.URL, apps *Apps) *Proxy {
 	p := &Proxy{apps: apps}
-	p.proxy = &httputil.ReverseProxy{
+	p.proxy = newReverseProxy(target, p)
+	return p
+}
+
+// NewServiceProxy returns a Proxy like NewProxy's, for a listener only
+// service's caller reaches: a GET or HEAD carrying a token that is no live
+// jellyfin-sso token's acts as service, whatever the token, so service only
+// reads. Any other request with such a token is anonymous, as through
+// NewProxy's: a logout never logs service out. The caller's users still
+// sign in through it, without a token, and act as themselves with the
+// jellyfin-sso tokens they get.
+func NewServiceProxy(target *url.URL, apps *Apps, service *Service) *Proxy {
+	p := &Proxy{apps: apps, service: service}
+	p.proxy = newReverseProxy(target, p)
+	return p
+}
+
+// newReverseProxy returns p's ReverseProxy to the Jellyfin at target.
+func newReverseProxy(target *url.URL, p *Proxy) *httputil.ReverseProxy {
+	return &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.Out.Host = pr.In.Host
@@ -75,7 +97,6 @@ func NewProxy(target *url.URL, apps *Apps) *Proxy {
 			w.WriteHeader(http.StatusBadGateway)
 		},
 	}
-	return p
 }
 
 // route is what jellyfin-sso does with a request to Jellyfin.
@@ -136,11 +157,14 @@ func routeOf(r *http.Request) route {
 }
 
 // Context keys of a request to Jellyfin: its route, the session it carries
-// the token of, and that jellyfin-sso token.
+// the token of, or the service it acts as, the client's token, and the
+// Jellyfin token sent in its place.
 type (
-	routeKey   struct{}
-	sessionKey struct{}
-	tokenKey   struct{}
+	routeKey         struct{}
+	sessionKey       struct{}
+	serviceKey       struct{}
+	tokenKey         struct{}
+	jellyfinTokenKey struct{}
 )
 
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -184,12 +208,21 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		device.Client = cmp.Or(c.device.Client, device.Client)
 		device.Name = cmp.Or(c.device.Name, device.Name)
 		device.Version = cmp.Or(c.device.Version, device.Version)
-		r.Header.Set("Authorization", device.Header(session.JellyfinToken))
-		if c.inQuery {
-			r.URL.RawQuery = withAPIKey(r.URL.RawQuery, session.JellyfinToken)
+		r = withJellyfinToken(r, c, device, session.JellyfinToken)
+		r = r.WithContext(context.WithValue(r.Context(), sessionKey{}, session))
+	case errors.Is(err, errNoSession) && p.service != nil && c.token != "" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+		token, err := p.service.Token(ctx)
+		if err != nil {
+			clog.ErrorContext(ctx, "logging a service in", "username", p.service.Username, "error", err)
+			http.Error(w, "Jellyfin unavailable", http.StatusBadGateway)
+			return
 		}
-		ctx = context.WithValue(ctx, sessionKey{}, session)
-		r = r.WithContext(context.WithValue(ctx, tokenKey{}, c.token))
+		device := p.service.Device
+		device.Client = cmp.Or(c.device.Client, device.Client)
+		device.Name = cmp.Or(c.device.Name, device.Name)
+		device.Version = cmp.Or(c.device.Version, device.Version)
+		r = withJellyfinToken(r, c, device, token)
+		r = r.WithContext(context.WithValue(r.Context(), serviceKey{}, p.service))
 	case errors.Is(err, errNoSession):
 		if c.token != "" {
 			p.logRefused(ctx, r, c.token)
@@ -204,6 +237,18 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.proxy.ServeHTTP(w, r)
+}
+
+// withJellyfinToken returns r sending Jellyfin token as device, in the
+// Authorization header, and in the query too if the client's token, c's, was
+// there, with both tokens in its context for hideToken.
+func withJellyfinToken(r *http.Request, c credentials, device jellyfin.Device, token string) *http.Request {
+	r.Header.Set("Authorization", device.Header(token))
+	if c.inQuery {
+		r.URL.RawQuery = withAPIKey(r.URL.RawQuery, token)
+	}
+	ctx := context.WithValue(r.Context(), tokenKey{}, c.token)
+	return r.WithContext(context.WithValue(ctx, jellyfinTokenKey{}, token))
 }
 
 // sendToSignIn sends a browser without a live session, by deviceCookie, to
@@ -282,8 +327,14 @@ const maxLoginResponse = 1 << 20
 
 // modifyResponse changes Jellyfin's responses on the routes that need it.
 func (p *Proxy) modifyResponse(resp *http.Response) error {
-	if session, ok := resp.Request.Context().Value(sessionKey{}).(Session); ok && resp.StatusCode == http.StatusUnauthorized {
-		p.checkSession(resp.Request.Context(), session)
+	if ctx := resp.Request.Context(); resp.StatusCode == http.StatusUnauthorized {
+		if session, ok := ctx.Value(sessionKey{}).(Session); ok {
+			p.checkSession(ctx, session)
+		}
+		if service, ok := ctx.Value(serviceKey{}).(*Service); ok {
+			token, _ := ctx.Value(jellyfinTokenKey{}).(string)
+			service.Check(ctx, token)
+		}
 	}
 	switch resp.Request.Context().Value(routeKey{}) {
 	case webPage:
@@ -302,8 +353,8 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 // reads.
 const maxStreamURLs = 4 << 20
 
-// hideToken replaces the session's Jellyfin token with the client's
-// jellyfin-sso token in a response naming streams, a PlaybackInfo or an HLS
+// hideToken replaces the Jellyfin token sent with the client's own token
+// in a response naming streams, a PlaybackInfo or an HLS
 // playlist: Jellyfin writes the request's token into URLs such as
 // TranscodingUrl and a playlist's, which clients fetch as they are, and
 // would refuse with Jellyfin's. A response it can't
@@ -311,8 +362,8 @@ const maxStreamURLs = 4 << 20
 // token.
 func hideToken(resp *http.Response) error {
 	ctx := resp.Request.Context()
-	session, ok := ctx.Value(sessionKey{}).(Session)
-	if !ok || session.JellyfinToken == "" || resp.StatusCode != http.StatusOK {
+	jellyfinToken, _ := ctx.Value(jellyfinTokenKey{}).(string)
+	if jellyfinToken == "" || resp.StatusCode != http.StatusOK {
 		return nil
 	}
 	if enc := resp.Header.Get("Content-Encoding"); enc != "" {
@@ -327,7 +378,7 @@ func hideToken(resp *http.Response) error {
 		return fmt.Errorf("a response naming streams over %d bytes", maxStreamURLs)
 	}
 	token, _ := ctx.Value(tokenKey{}).(string)
-	setBody(resp, bytes.ReplaceAll(raw, []byte(session.JellyfinToken), []byte(token)))
+	setBody(resp, bytes.ReplaceAll(raw, []byte(jellyfinToken), []byte(token)))
 	return nil
 }
 
