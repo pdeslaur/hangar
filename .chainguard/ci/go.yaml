@@ -90,7 +90,8 @@ checks:
         - proxy.golang.org
         - sum.golang.org
         - storage.googleapis.com
-        # The base images: cgr.dev's, and cloudflared's from Docker Hub.
+        # The base images: cgr.dev's, and cloudflared's from Docker Hub, whose
+        # blobs come from any of its CDNs.
         - cgr.dev
         - "*.cgr.dev"
         - "*.r2.cloudflarestorage.com"
@@ -99,3 +100,4 @@ checks:
         - auth.docker.io
         - production.cloudflare.docker.com
         - production.cloudfront.docker.com
+        - docker-images-prod.s3.dualstack.us-east-1.amazonaws.com
