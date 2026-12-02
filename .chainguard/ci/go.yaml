@@ -1,0 +1,103 @@
+version: 1
+
+# The repository's checks. Each also runs after merging, so the trunk cache
+# pull requests start from stays filled. The module proxy redirects large
+# modules' downloads to storage.googleapis.com.
+checks:
+  gofmt:
+    script: |
+      unformatted=$(gofmt -l .)
+      if [ -n "$unformatted" ]; then
+        echo "Not formatted with gofmt:"
+        echo "$unformatted"
+        exit 1
+      fi
+    trigger: [presubmit, postsubmit]
+
+  tidy:
+    cmd: go mod tidy -diff
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
+
+  vet:
+    cmd: go vet ./...
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
+
+  staticcheck:
+    cmd: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
+
+  # gopls runs analyzers that vet and staticcheck don't, such as writestring.
+  # It prints its diagnostics but always exits zero.
+  gopls:
+    script: |
+      diagnostics=$(go run golang.org/x/tools/gopls@v0.24.0 check $(git ls-files '*.go'))
+      if [ -n "$diagnostics" ]; then
+        echo "$diagnostics"
+        exit 1
+      fi
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
+
+  govulncheck:
+    cmd: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com, vuln.go.dev]
+
+  # The Jellyfin, tuwunel and Home Assistant tests run their images with
+  # docker, which ci/dockerd.sh starts; their temporary directories hold
+  # Jellyfin's data, which wants more room than /tmp has. internal/relay
+  # skips -race: mautrix's OlmMachine races on its cross-signing key cache.
+  test:
+    environment: docker
+    vars:
+      TUWUNEL_IMAGE: ghcr.io/matrix-construct/tuwunel:latest
+      JELLYFIN_IMAGE: lscr.io/linuxserver/jellyfin:latest
+      HOMEASSISTANT_IMAGE: ghcr.io/home-assistant/home-assistant:stable
+      TMPDIR: /var/tmp
+    script: |
+      ci/dockerd.sh
+      go test -race $(go list ./... | grep -v '/internal/relay$')
+      go test ./internal/relay
+    timeout: 20m
+    trigger: [presubmit, postsubmit]
+    network:
+      egress:
+        - proxy.golang.org
+        - sum.golang.org
+        - storage.googleapis.com
+        - ghcr.io
+        - pkg-containers.githubusercontent.com
+        - lscr.io
+
+  # Builds each command's image as the Build workflow publishes them, for
+  # amd64, and pushes none.
+  ko:
+    environment: ko
+    vars:
+      KO_DOCKER_REPO: ghcr.io/pdeslaur
+    script: ko build --push=false --platform=linux/amd64 --base-import-paths $(go list ./cmd/...)
+    trigger: [presubmit]
+    network:
+      egress:
+        - proxy.golang.org
+        - sum.golang.org
+        - storage.googleapis.com
+        # The base images: cgr.dev's, and cloudflared's from Docker Hub, whose
+        # blobs come from any of its CDNs.
+        - cgr.dev
+        - "*.cgr.dev"
+        - "*.r2.cloudflarestorage.com"
+        - index.docker.io
+        - registry-1.docker.io
+        - auth.docker.io
+        - production.cloudflare.docker.com
+        - production.cloudfront.docker.com
+        - docker-images-prod.s3.dualstack.us-east-1.amazonaws.com

@@ -1,0 +1,15 @@
+version: 1
+
+# default's, and ko.
+environment:
+  packages:
+    - go-1.27
+    - build-base
+    - git
+    - ko
+  vars:
+    # goolm is mautrix's olm in Go; without it, mautrix needs libolm and cgo.
+    GOFLAGS: -tags=goolm
+  caches:
+    gobuild: {}
+    gomod: {}
