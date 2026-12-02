@@ -39,12 +39,13 @@ type config struct {
 	// what shares its directory reaches.
 	InternalAddr string `env:"INTERNAL_ADDR"`
 	// ServiceAddr, if set, is where a service reaches Jellyfin as
-	// ServiceUser, like through an mTLS tunnel, and only it: a request there
-	// with a token that is no live jellyfin-sso token's acts as ServiceUser.
-	// A host:port, or unix:PATH for a socket.
+	// ServiceUser, like through an mTLS tunnel, and only it: a GET or HEAD
+	// there with a token that is no live jellyfin-sso token's reads as
+	// ServiceUser. A host:port, or unix:PATH for a socket.
 	ServiceAddr string `env:"SERVICE_ADDR"`
-	// ServiceUser is the Jellyfin username ServiceAddr acts as, required
-	// with it.
+	// ServiceUser is the Jellyfin administrator ServiceAddr reads as,
+	// required with it: created at start if Jellyfin has no user of that
+	// name, and refused if it has one that isn't an administrator.
 	ServiceUser string `env:"SERVICE_USER"`
 	// JellyfinURL is Jellyfin's, which nothing else should reach.
 	JellyfinURL string `env:"JELLYFIN_URL,default=http://127.0.0.1:8096"`
@@ -177,7 +178,7 @@ func run(ctx context.Context, cfg *config) error {
 		handlers[cfg.InternalAddr] = sso.Internal()
 	}
 	if cfg.ServiceAddr != "" {
-		userID, err := client.UserID(ctx, cfg.ServiceUser)
+		userID, err := client.ServiceUser(ctx, cfg.ServiceUser)
 		if err != nil {
 			return fmt.Errorf("SERVICE_USER %s: %w", cfg.ServiceUser, err)
 		}

@@ -2,6 +2,7 @@ package jellyfin_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 
@@ -91,5 +92,54 @@ func TestJellyfin(t *testing.T) {
 	}
 	if err := c.Logout(ctx, second); err != nil {
 		t.Errorf("Logout again: %v", err)
+	}
+}
+
+// TestServiceUser creates a service's administrator in a real Jellyfin,
+// finds it again, and refuses a user that isn't an administrator.
+func TestServiceUser(t *testing.T) {
+	s := jellyfintest.Start(t)
+	ctx := context.Background()
+	c := &jellyfin.Client{URL: s.URL, Key: jellyfintest.Key, HTTP: http.DefaultClient}
+
+	id, err := c.ServiceUser(ctx, "serviceAccount")
+	if err != nil {
+		t.Fatalf("ServiceUser(serviceAccount): %v", err)
+	}
+	if admin, err := c.IsAdministrator(ctx, id); err != nil || !admin {
+		t.Errorf("the created user: administrator %v, %v", admin, err)
+	}
+	// It reads as an administrator.
+	device := jellyfin.Device{Client: "jellyfin-sso", Name: "service", ID: "service-test", Version: "1"}
+	login, err := c.Login(ctx, id, device)
+	if err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	req, _ := http.NewRequest(http.MethodGet, s.URL+"/Library/MediaFolders", nil)
+	req.Header.Set("Authorization", device.Header(login.AccessToken))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("/Library/MediaFolders as the created user: %d", resp.StatusCode)
+	}
+
+	// The next start finds it, without case.
+	if again, err := c.ServiceUser(ctx, "SERVICEACCOUNT"); err != nil || again != id {
+		t.Errorf("ServiceUser again = %q, %v, want %q", again, err, id)
+	}
+
+	// alice exists, and isn't made an administrator.
+	if _, err := c.ServiceUser(ctx, "alice"); !errors.Is(err, jellyfin.ErrNotAdministrator) {
+		t.Errorf("ServiceUser(alice) = %v, want ErrNotAdministrator", err)
+	}
+	if admin, err := c.IsAdministrator(ctx, s.Users["alice"]); err != nil || admin {
+		t.Errorf("alice after ServiceUser: administrator %v, %v", admin, err)
+	}
+	// The administrator of the startup wizard is one already.
+	if got, err := c.ServiceUser(ctx, "admin"); err != nil || got != s.Users["admin"] {
+		t.Errorf("ServiceUser(admin) = %q, %v", got, err)
 	}
 }
