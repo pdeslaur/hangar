@@ -1,0 +1,4 @@
+# Binaries go build leaves in a command's directory.
+/cmd/*/*
+!/cmd/*/*.go
+!/cmd/*/*.md

@@ -11,12 +11,14 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -31,8 +33,9 @@ type config struct {
 	// Addr is where it listens: the reverse proxy's upstream.
 	Addr string `env:"ADDR,default=127.0.0.1:8097"`
 	// InternalAddr, if set, is where the services trusted to sign their
-	// users in reach it, like through an mTLS tunnel, and only they: Jellyfin
-	// through jellyfin-sso, as on Addr, and /internal/, without /sso/.
+	// users in reach it, like through an mTLS tunnel, and only they:
+	// /internal/ alone. A host:port, or unix:PATH for a socket, which only
+	// what shares its directory reaches.
 	InternalAddr string `env:"INTERNAL_ADDR"`
 	// JellyfinURL is Jellyfin's, which nothing else should reach.
 	JellyfinURL string `env:"JELLYFIN_URL,default=http://127.0.0.1:8096"`
@@ -155,15 +158,12 @@ func run(ctx context.Context, cfg *config) error {
 	mux.Handle("/", proxy)
 	handlers := map[string]http.Handler{cfg.Addr: mux}
 	if cfg.InternalAddr != "" {
-		internal := http.NewServeMux()
-		internal.Handle("/internal/", sso.Internal())
-		internal.Handle("/", proxy)
-		handlers[cfg.InternalAddr] = internal
+		handlers[cfg.InternalAddr] = sso.Internal()
 	}
 
 	errs := make(chan error, len(handlers))
 	for addr, handler := range handlers {
-		lis, err := net.Listen("tcp", addr)
+		lis, err := listen(addr)
 		if err != nil {
 			return err
 		}
@@ -179,6 +179,19 @@ func run(ctx context.Context, cfg *config) error {
 		}
 	}
 	return nil
+}
+
+// listen listens on addr, a host:port, or unix:PATH for a socket, replacing
+// one left at PATH.
+func listen(addr string) (net.Listener, error) {
+	path, ok := strings.CutPrefix(addr, "unix:")
+	if !ok {
+		return net.Listen("tcp", addr)
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	return net.Listen("unix", path)
 }
 
 // serve serves handler on lis until ctx is done.
