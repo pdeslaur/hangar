@@ -150,6 +150,8 @@ func TestProxyAddsScript(t *testing.T) {
 	target, _ := url.Parse(srv.URL)
 	s, _ := openStore(t)
 	p := NewProxy(target, NewApps(s, nil))
+	// A browser with a session: one without is sent to sign in.
+	device := &http.Cookie{Name: deviceCookie, Value: newSession(t, s, Browser).Device.ID}
 
 	withScript := `<!DOCTYPE html><html><head><title>Jellyfin</title>` + scriptTag + `</head><body></body></html>`
 	for _, tc := range []struct {
@@ -171,6 +173,7 @@ func TestProxyAddsScript(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodGet, tc.path, nil)
 			r.Header.Set("Accept-Encoding", "gzip")
+			r.AddCookie(device)
 			if tc.cached != "" {
 				r.Header.Set("If-None-Match", tc.cached)
 			}
@@ -469,5 +472,79 @@ func TestProxyHLS(t *testing.T) {
 	segments := get(urls[1])
 	if len(segments) != 1 || segments[0].Query().Get("ApiKey") != token || segments[0].Query().Get("MediaSourceId") != "abc" {
 		t.Errorf("main playlist names %v", segments)
+	}
+}
+
+func TestProxySendsToSignIn(t *testing.T) {
+	// A fake jellyfin-web, answering its page.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `<html><head></head><body></body></html>`)
+	}))
+	defer srv.Close()
+	target, _ := url.Parse(srv.URL)
+	s, c := openStore(t)
+	live := newSession(t, s, Browser)
+	app := newSession(t, s, App)
+	if err := s.db.Model(&app).Update("device_id", "app1").Error; err != nil {
+		t.Fatal(err)
+	}
+	idle := newSession(t, s, Browser)
+	if err := s.db.Model(&idle).Updates(map[string]any{"device_id": "idle1", "last_used": c.t.Add(-46 * 24 * time.Hour)}).Error; err != nil {
+		t.Fatal(err)
+	}
+	p := NewProxy(target, NewApps(s, nil))
+
+	device := func(id string) *http.Cookie { return &http.Cookie{Name: deviceCookie, Value: id} }
+	signedOut := &http.Cookie{Name: signedOutCookie, Value: "1"}
+	for _, tc := range []struct {
+		name    string
+		method  string
+		path    string
+		cookies []*http.Cookie
+		// to is where it's sent, or "" for jellyfin-web's page.
+		to string
+	}{
+		{"a session", http.MethodGet, "/web/", []*http.Cookie{device(live.Device.ID)}, ""},
+		{"a session, index", http.MethodGet, "/web/index.html", []*http.Cookie{device(live.Device.ID)}, ""},
+		{"a session, signed out before", http.MethodGet, "/web/", []*http.Cookie{device(live.Device.ID), signedOut}, ""},
+		{"no cookie", http.MethodGet, "/web/", nil, "/sso/login"},
+		{"no cookie, index", http.MethodGet, "/web/index.html", nil, "/sso/login"},
+		{"no cookie, HEAD", http.MethodHead, "/web/", nil, "/sso/login"},
+		{"an unknown device", http.MethodGet, "/web/", []*http.Cookie{device("nobody")}, "/sso/login"},
+		{"an idle session", http.MethodGet, "/web/", []*http.Cookie{device("idle1")}, "/sso/login"},
+		{"an app's session", http.MethodGet, "/web/", []*http.Cookie{device("app1")}, "/sso/login"},
+		{"an empty device", http.MethodGet, "/web/", []*http.Cookie{device("")}, "/sso/login"},
+		{"signed out", http.MethodGet, "/web/", []*http.Cookie{signedOut}, "/sso/logout"},
+		// Only jellyfin-web's page: its files, and the API, go to Jellyfin.
+		{"another file", http.MethodGet, "/web/main.js", nil, ""},
+		{"the API", http.MethodGet, "/System/Info/Public", nil, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(tc.method, tc.path, nil)
+			for _, c := range tc.cookies {
+				r.AddCookie(c)
+			}
+			w := httptest.NewRecorder()
+			p.ServeHTTP(w, r)
+			if tc.to == "" {
+				if w.Code != http.StatusOK {
+					t.Fatalf("status %d, want 200: %s", w.Code, w.Body)
+				}
+				return
+			}
+			if w.Code != http.StatusFound || w.Header().Get("Location") != tc.to {
+				t.Fatalf("%d to %q, want 302 to %q", w.Code, w.Header().Get("Location"), tc.to)
+			}
+			if cc := w.Header().Get("Cache-Control"); cc != "no-store" {
+				t.Errorf("Cache-Control %q, want no-store", cc)
+			}
+			cleared := false
+			for _, c := range w.Result().Cookies() {
+				cleared = cleared || c.Name == signedOutCookie && c.MaxAge < 0
+			}
+			if want := tc.to == "/sso/logout"; cleared != want {
+				t.Errorf("cleared %s: %v, want %v", signedOutCookie, cleared, want)
+			}
+		})
 	}
 }

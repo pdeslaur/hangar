@@ -164,12 +164,19 @@ func TestLoginJellyfin(t *testing.T) {
 			t.Errorf("%s: session %+v, want alice's on server1, for 8 hours, refreshed an hour before", what, session)
 		}
 		var device *http.Cookie
+		removed := false
 		for _, c := range w.Result().Cookies() {
-			if c.Name == deviceCookie {
+			switch {
+			case c.Name == deviceCookie && c.Path == "/":
 				device = c
+			case c.Name == deviceCookie && c.Path == "/sso/" && c.MaxAge < 0:
+				removed = true
 			}
 		}
-		if device == nil || device.Value != session.DeviceID || !device.HttpOnly || !device.Secure || device.Path != "/sso/" {
+		if !removed {
+			t.Errorf("%s: the device cookie on /sso/ alone not removed", what)
+		}
+		if device == nil || device.Value != session.DeviceID || !device.HttpOnly || !device.Secure || device.Path != "/" {
 			t.Fatalf("%s: device cookie %+v, for device %q", what, device, session.DeviceID)
 		}
 		if status, name := jellyfintest.Me(t, proxy.URL, session.AccessToken); status != http.StatusOK || name != "alice" {

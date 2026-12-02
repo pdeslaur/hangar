@@ -26,7 +26,10 @@ const maxRequest = 4 << 10
 const maxDeviceID = 1024
 
 // deviceCookie holds a browser's device ID, so that signing in again, once
-// its token has expired, finds its session rather than making another.
+// its token has expired, finds its session rather than making another, and
+// so that the Proxy sends a browser without a session to sign in, rather
+// than to jellyfin-web's login page. Browsers may hold one on /sso/ too,
+// which signIn removes.
 const deviceCookie = "jellyfin-sso-device"
 
 // deviceCookieAge is how long deviceCookie lasts unused: browsers keep a
@@ -57,7 +60,8 @@ var browserDevice = jellyfin.Device{Client: "Jellyfin Web", Name: "Web Browser",
 //     the single sign-on to sign out too, and it reaches jellyfin-sso only
 //     when the single sign-on doesn't.
 //
-// The browser's device ID is in deviceCookie, set on its first sign-in.
+// The browser's device ID is in deviceCookie, set on its first sign-in,
+// which the Proxy reads to send a browser without a session to sign in.
 //
 // Only the single sign-on may reach these paths, and it has to set
 // UserHeader on every request to them, removing a client's own. POSTs from
@@ -243,12 +247,14 @@ func (s *SSO) signIn(w http.ResponseWriter, r *http.Request, u user) (sessionRes
 	http.SetCookie(w, &http.Cookie{
 		Name:     deviceCookie,
 		Value:    deviceID,
-		Path:     "/sso/",
+		Path:     "/",
 		MaxAge:   int(deviceCookieAge / time.Second),
 		HttpOnly: true,
 		Secure:   true,
 		SameSite: http.SameSiteLaxMode,
 	})
+	// One on /sso/ alone, which browsers may hold, is redundant with it.
+	http.SetCookie(w, &http.Cookie{Name: deviceCookie, Path: "/sso/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
 	session, err := s.browserSession(ctx, u, deviceID)
 	if err != nil {
 		return sessionResponse{}, fmt.Errorf("making a session: %w", err)
