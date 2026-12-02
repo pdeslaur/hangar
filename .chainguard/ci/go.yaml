@@ -81,7 +81,9 @@ checks:
   # amd64, and pushes none.
   ko:
     environment: ko
-    cmd: ko build --push=false --platform=linux/amd64 --base-import-paths ./cmd/...
+    vars:
+      KO_DOCKER_REPO: ghcr.io/pdeslaur
+    script: ko build --push=false --platform=linux/amd64 --base-import-paths $(go list ./cmd/...)
     trigger: [presubmit]
     network:
       egress:
