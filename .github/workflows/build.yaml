@@ -1,7 +1,6 @@
 name: Build
 
 on:
-    pull_request:
     push:
         branches:
             - main
@@ -10,10 +9,6 @@ on:
         - cron: "0 7 * * *"
     workflow_dispatch:
 
-concurrency:
-    group: ${{ github.workflow }}-${{ github.ref }}
-    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 env:
     # goolm is mautrix's olm in Go; without it, mautrix needs libolm and cgo.
     GOFLAGS: -tags=goolm
@@ -21,110 +16,10 @@ env:
 permissions:
     contents: read
 
-# Each job keeps its own Go cache, saved only on main.
+# Chainguard Checks lints, tests and builds pull requests; this publishes
+# what reaches main. The Go cache is saved only on main.
 jobs:
-    lint:
-        runs-on: ubuntu-latest
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-
-            - id: go
-              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-              with:
-                  go-version-file: go.mod
-                  cache: false
-
-            - id: cache
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: |
-                      ~/.cache/go-build
-                      ~/go/pkg/mod
-                  key: go-${{ github.job }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.run_id }}-${{ github.run_attempt }}
-                  restore-keys: |
-                      go-${{ github.job }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
-                      go-${{ github.job }}-${{ steps.go.outputs.go-version }}-
-
-            - name: gofmt
-              run: |
-                  unformatted=$(gofmt -l .)
-                  if [ -n "${unformatted}" ]; then
-                      echo "Not formatted with gofmt:"
-                      echo "${unformatted}"
-                      exit 1
-                  fi
-
-            - run: go mod tidy -diff
-
-            - run: go vet ./...
-
-            - run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
-
-            # gopls check always exits zero.
-            - name: gopls check
-              run: |
-                  diagnostics=$(go run golang.org/x/tools/gopls@v0.24.0 check $(git ls-files '*.go'))
-                  if [ -n "${diagnostics}" ]; then
-                      echo "${diagnostics}"
-                      exit 1
-                  fi
-
-            - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
-
-            - if: github.ref == 'refs/heads/main'
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: |
-                      ~/.cache/go-build
-                      ~/go/pkg/mod
-                  key: ${{ steps.cache.outputs.cache-primary-key }}
-
-    test:
-        runs-on: ubuntu-latest
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-
-            - id: go
-              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-              with:
-                  go-version-file: go.mod
-                  cache: false
-
-            - id: cache
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: |
-                      ~/.cache/go-build
-                      ~/go/pkg/mod
-                  key: go-${{ github.job }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.run_id }}-${{ github.run_attempt }}
-                  restore-keys: |
-                      go-${{ github.job }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
-                      go-${{ github.job }}-${{ steps.go.outputs.go-version }}-
-
-            # internal/relay skips -race: mautrix's OlmMachine races on its
-            # cross-signing key cache.
-            - run: |
-                  go test -race $(go list ./... | grep -v '/internal/relay$')
-                  go test ./internal/relay
-              env:
-                  TUWUNEL_IMAGE: ghcr.io/matrix-construct/tuwunel:latest
-                  JELLYFIN_IMAGE: lscr.io/linuxserver/jellyfin:latest
-                  HOMEASSISTANT_IMAGE: ghcr.io/home-assistant/home-assistant:stable
-
-            - if: github.ref == 'refs/heads/main'
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: |
-                      ~/.cache/go-build
-                      ~/go/pkg/mod
-                  key: ${{ steps.cache.outputs.cache-primary-key }}
-
     build:
-        needs: [lint, test]
         runs-on: ubuntu-latest
         permissions:
             contents: read
@@ -160,7 +55,7 @@ jobs:
             # Kept outside the checkout, or ko warns the tree is dirty.
             - name: Select commands
               env:
-                  BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+                  BASE: ${{ github.event.before }}
               run: |
                   go list ./cmd/... >"${RUNNER_TEMP}/commands.txt"
                   if [ -z "${BASE}" ] || ! git fetch --quiet --depth=1 origin "${BASE}"; then
@@ -189,7 +84,6 @@ jobs:
             # -buildvcs=false keeps digests stable across commits, so an
             # unchanged image isn't signed again.
             - name: Build and push
-              if: github.event_name != 'pull_request'
               env:
                   KO_DOCKER_REPO: ghcr.io/${{ github.repository_owner }}
                   GOFLAGS: ${{ env.GOFLAGS }} -buildvcs=false
@@ -226,13 +120,6 @@ jobs:
                       wait "${pid}" || status=1
                   done
                   exit "${status}"
-
-            - name: Build only
-              if: github.event_name == 'pull_request'
-              run: |
-                  if [ -s "${RUNNER_TEMP}/commands.txt" ]; then
-                      xargs --max-procs=0 --max-args=1 ko build --local --platform=linux/amd64 --base-import-paths <"${RUNNER_TEMP}/commands.txt"
-                  fi
 
             - if: github.ref == 'refs/heads/main'
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
