@@ -8,6 +8,8 @@ environment:
     - build-base
     - git
     - docker
+    - e2fsprogs
+    - mount
   vars:
     GOFLAGS: -tags=goolm
   caches:
