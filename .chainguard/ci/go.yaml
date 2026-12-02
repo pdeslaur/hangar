@@ -76,3 +76,21 @@ checks:
         - ghcr.io
         - pkg-containers.githubusercontent.com
         - lscr.io
+
+  # Builds each command's image as the Build workflow publishes them, for
+  # amd64, and pushes none.
+  ko:
+    environment: ko
+    cmd: ko build --push=false --platform=linux/amd64 --base-import-paths ./cmd/...
+    trigger: [presubmit]
+    network:
+      egress:
+        - proxy.golang.org
+        - sum.golang.org
+        - storage.googleapis.com
+        # The base images: cgr.dev's, and cloudflared's from Docker Hub.
+        - cgr.dev
+        - "*.cgr.dev"
+        - registry-1.docker.io
+        - auth.docker.io
+        - production.cloudflare.docker.com
