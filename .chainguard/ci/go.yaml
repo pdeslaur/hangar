@@ -1,0 +1,79 @@
+version: 1
+
+# The repository's checks. Each also runs after merging, so the trunk cache
+# pull requests start from stays filled. The module proxy redirects large
+# modules' downloads to storage.googleapis.com.
+checks:
+  gofmt:
+    script: |
+      unformatted=$(gofmt -l .)
+      if [ -n "$unformatted" ]; then
+        echo "Not formatted with gofmt:"
+        echo "$unformatted"
+        exit 1
+      fi
+    trigger: [presubmit, postsubmit]
+
+  tidy:
+    cmd: go mod tidy -diff
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
+
+  vet:
+    cmd: go vet ./...
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
+
+  staticcheck:
+    cmd: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
+
+  # gopls runs analyzers that vet and staticcheck don't, such as writestring.
+  # It prints its diagnostics but always exits zero.
+  gopls:
+    script: |
+      diagnostics=$(go run golang.org/x/tools/gopls@v0.24.0 check $(git ls-files '*.go'))
+      if [ -n "$diagnostics" ]; then
+        echo "$diagnostics"
+        exit 1
+      fi
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com]
+
+  govulncheck:
+    cmd: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+    trigger: [presubmit, postsubmit]
+    network:
+      egress: [proxy.golang.org, sum.golang.org, storage.googleapis.com, vuln.go.dev]
+
+  # The Jellyfin, tuwunel and Home Assistant tests run their images with
+  # docker. internal/relay skips -race: mautrix's OlmMachine races on its
+  # cross-signing key cache.
+  test:
+    environment: docker
+    vars:
+      TUWUNEL_IMAGE: ghcr.io/matrix-construct/tuwunel:latest
+      JELLYFIN_IMAGE: lscr.io/linuxserver/jellyfin:latest
+      HOMEASSISTANT_IMAGE: ghcr.io/home-assistant/home-assistant:stable
+    script: |
+      id; uname -a; ls -l /sys/fs/cgroup | head
+      dockerd >/tmp/dockerd.log 2>&1 &
+      for i in $(seq 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
+      docker info || { cat /tmp/dockerd.log; exit 1; }
+      go test -race $(go list ./... | grep -v '/internal/relay$')
+      go test ./internal/relay
+    timeout: 20m
+    trigger: [presubmit, postsubmit]
+    network:
+      egress:
+        - proxy.golang.org
+        - sum.golang.org
+        - storage.googleapis.com
+        - ghcr.io
+        - pkg-containers.githubusercontent.com
+        - lscr.io

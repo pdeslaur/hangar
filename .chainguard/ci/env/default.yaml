@@ -1,0 +1,16 @@
+version: 1
+
+# Go at go.mod's version, a C toolchain for the race detector, and git for
+# listing the repository's Go files. The build and module caches persist
+# through the pools in identities.yaml.
+environment:
+  packages:
+    - go-1.27
+    - build-base
+    - git
+  vars:
+    # goolm is mautrix's olm in Go; without it, mautrix needs libolm and cgo.
+    GOFLAGS: -tags=goolm
+  caches:
+    gobuild: {}
+    gomod: {}
