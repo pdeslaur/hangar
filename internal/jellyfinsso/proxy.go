@@ -150,6 +150,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r = r.Clone(ctx)
 	switch rt {
 	case webPage, webConfig:
+		if rt == webPage && p.sendToSignIn(w, r) {
+			return
+		}
 		// Whole and uncompressed, for addScript and addMenuLink to change: a
 		// browser may hold a copy from before jellyfin-sso, which Jellyfin
 		// would let it keep.
@@ -201,6 +204,36 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.proxy.ServeHTTP(w, r)
+}
+
+// sendToSignIn sends a browser without a live session, by deviceCookie, to
+// sign in rather than to jellyfin-web, whose own login page would only take
+// one-time codes: to /sso/login, or to /sso/logout once jellyfin-web signed
+// out, for the single sign-on to sign out too. It reports whether it did.
+// jellyfin-web's page is public all the same, and deviceCookie the
+// browser's to set: this spares browsers Jellyfin's login page, and guards
+// nothing.
+func (p *Proxy) sendToSignIn(w http.ResponseWriter, r *http.Request) bool {
+	ctx := r.Context()
+	if c, err := r.Cookie(deviceCookie); err == nil && c.Value != "" && len(c.Value) <= maxDeviceID {
+		_, err := p.apps.Sessions.DeviceSession(ctx, Browser, c.Value)
+		if err == nil {
+			return false
+		}
+		if !errors.Is(err, errNoSession) {
+			// sso.js sends jellyfin-web's login page to sign in all the same.
+			clog.ErrorContext(ctx, "looking up a browser's session", "error", err)
+			return false
+		}
+	}
+	to := "/sso/login"
+	if c, err := r.Cookie(signedOutCookie); err == nil && c.Value == "1" {
+		http.SetCookie(w, &http.Cookie{Name: signedOutCookie, Path: "/", MaxAge: -1, Secure: true, SameSite: http.SameSiteLaxMode})
+		to = "/sso/logout"
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, to, http.StatusFound)
+	return true
 }
 
 // scriptTag adds jellyfin-sso's script to jellyfin-web.

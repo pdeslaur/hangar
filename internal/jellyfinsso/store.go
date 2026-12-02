@@ -180,6 +180,14 @@ func (s *Store) FindSession(ctx context.Context, kind Kind, userID, deviceID str
 		Order("last_used DESC"))
 }
 
+// DeviceSession returns a live session of kind on the device deviceID,
+// whoever's, and errNoSession if there's none.
+func (s *Store) DeviceSession(ctx context.Context, kind Kind, deviceID string) (Session, error) {
+	return first(s.db.WithContext(ctx).Scopes(s.live).
+		Where("kind = ? AND device_id = ?", kind, deviceID).
+		Order("last_used DESC"))
+}
+
 // UserSessions returns the Jellyfin user userID's live sessions, the most
 // recently used first.
 func (s *Store) UserSessions(ctx context.Context, userID string) ([]Session, error) {
