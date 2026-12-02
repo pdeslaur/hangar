@@ -60,13 +60,13 @@ checks:
       TUWUNEL_IMAGE: ghcr.io/matrix-construct/tuwunel:latest
       JELLYFIN_IMAGE: lscr.io/linuxserver/jellyfin:latest
       HOMEASSISTANT_IMAGE: ghcr.io/home-assistant/home-assistant:stable
+      TMPDIR: /var/tmp
     script: |
       truncate -s 12G /var/tmp/docker.img
       mkfs.ext4 -q /var/tmp/docker.img
       mkdir -p /var/lib/docker
       mount -o loop /var/tmp/docker.img /var/lib/docker
       mount -t cgroup2 cgroup2 /sys/fs/cgroup
-      ls /sys/fs/cgroup | head -5
       mkdir -p /sys/fs/cgroup/init
       xargs -rn1 </sys/fs/cgroup/cgroup.procs >/sys/fs/cgroup/init/cgroup.procs 2>/dev/null || true
       sed -e 's/ / +/g' -e 's/^/+/' </sys/fs/cgroup/cgroup.controllers >/sys/fs/cgroup/cgroup.subtree_control
@@ -76,8 +76,6 @@ checks:
       for image in "$TUWUNEL_IMAGE" "$JELLYFIN_IMAGE" "$HOMEASSISTANT_IMAGE"; do
         docker pull --quiet "$image" || { tail -20 /tmp/dockerd.log; exit 1; }
       done
-      id=$(docker run --detach --publish 127.0.0.1::8096 "$JELLYFIN_IMAGE") || { tail -20 /tmp/dockerd.log; exit 1; }
-      docker port "$id"; docker rm --force "$id"
       go test -race $(go list ./... | grep -v '/internal/relay$')
       go test ./internal/relay
     timeout: 20m
