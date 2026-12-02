@@ -26,7 +26,15 @@ for _ in $(seq 30); do
 done
 docker info >/dev/null || { cat /tmp/dockerd.log; exit 1; }
 
-# Pulled once here, not by each test package at the same time.
+# Pulled once here, not by each test package at the same time, and again
+# when a registry turns a pull away, as ghcr.io does when it rate limits.
 for image in "$TUWUNEL_IMAGE" "$JELLYFIN_IMAGE" "$HOMEASSISTANT_IMAGE"; do
-	docker pull --quiet "$image" || { tail -20 /tmp/dockerd.log; exit 1; }
+	for attempt in 1 2 3 4; do
+		docker pull --quiet "$image" && break
+		if [ "$attempt" = 4 ]; then
+			tail -20 /tmp/dockerd.log
+			exit 1
+		fi
+		sleep $((attempt * 10))
+	done
 done
