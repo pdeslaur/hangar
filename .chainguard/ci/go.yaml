@@ -71,6 +71,8 @@ checks:
       for image in "$TUWUNEL_IMAGE" "$JELLYFIN_IMAGE" "$HOMEASSISTANT_IMAGE"; do
         docker pull --quiet "$image" || { tail -20 /tmp/dockerd.log; exit 1; }
       done
+      id=$(docker run --detach --publish 127.0.0.1::8096 "$JELLYFIN_IMAGE") || { tail -20 /tmp/dockerd.log; exit 1; }
+      docker port "$id"; docker rm --force "$id"
       go test -race $(go list ./... | grep -v '/internal/relay$')
       go test ./internal/relay
     timeout: 20m
