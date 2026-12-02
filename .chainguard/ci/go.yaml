@@ -93,6 +93,7 @@ checks:
         # The base images: cgr.dev's, and cloudflared's from Docker Hub.
         - cgr.dev
         - "*.cgr.dev"
+        - "*.r2.cloudflarestorage.com"
         - registry-1.docker.io
         - auth.docker.io
         - production.cloudflare.docker.com
