@@ -89,10 +89,17 @@ type SSO struct {
 	// RefreshBefore is how long before its token expires a browser
 	// refreshes it, at most half of BrowserTTL.
 	RefreshBefore time.Duration
+	// CreateUsers has a signed-in user Jellyfin doesn't have created, with
+	// Jellyfin's defaults for a new user: the single sign-on alone decides
+	// who gets in.
+	CreateUsers bool
 
 	// mu serializes making sessions: logging a device in to Jellyfin ends
 	// its earlier token, which a concurrent session would hold.
 	mu sync.Mutex
+	// creating serializes creating users, so two first requests of one user
+	// make one.
+	creating sync.Mutex
 
 	once    sync.Once
 	handler http.Handler
@@ -190,6 +197,9 @@ func (s *SSO) lookUp(w http.ResponseWriter, r *http.Request, name string) (user,
 	var err error
 	if name != "" && ok {
 		id, err = s.Apps.Jellyfin.UserID(ctx, username)
+		if errors.Is(err, jellyfin.ErrNoUser) && s.CreateUsers {
+			id, err = s.createUser(ctx, name, username)
+		}
 	}
 	if name == "" || !ok || errors.Is(err, jellyfin.ErrNoUser) {
 		clog.WarnContext(ctx, "an unknown user", "user", name)
@@ -202,6 +212,23 @@ func (s *SSO) lookUp(w http.ResponseWriter, r *http.Request, name string) (user,
 		return user{}, false
 	}
 	return user{name: name, id: id, username: username}, true
+}
+
+// createUser creates the Jellyfin user username for the single sign-on's
+// user name, unless a request before it did, and returns its ID.
+func (s *SSO) createUser(ctx context.Context, name, username string) (string, error) {
+	s.creating.Lock()
+	defer s.creating.Unlock()
+	id, err := s.Apps.Jellyfin.UserID(ctx, username)
+	if !errors.Is(err, jellyfin.ErrNoUser) {
+		return id, err
+	}
+	id, err = s.Apps.Jellyfin.CreateUser(ctx, username)
+	if err != nil {
+		return "", fmt.Errorf("creating Jellyfin user %q: %w", username, err)
+	}
+	clog.InfoContext(ctx, "created a Jellyfin user", "user", name, "username", username, "id", id)
+	return id, nil
 }
 
 // render answers the template name, executed with data, with status.

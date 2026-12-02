@@ -54,6 +54,9 @@ type config struct {
 	// "phil:Phil,anna:Anna", and only they sign in. Without it, a signed-in
 	// user's name is their Jellyfin username.
 	Users map[string]string `env:"USERS"`
+	// CreateUsers creates a Jellyfin user, with Jellyfin's defaults, for a
+	// signed-in user it doesn't have.
+	CreateUsers bool `env:"CREATE_USERS,default=false"`
 	// BrowserTTL is how long a browser's token lasts.
 	BrowserTTL time.Duration `env:"BROWSER_TTL,default=8h"`
 	// RefreshBefore is how long before its token expires a browser
@@ -149,6 +152,7 @@ func run(ctx context.Context, cfg *config) error {
 		ServerID:      serverID,
 		UserHeader:    cfg.UserHeader,
 		Users:         cfg.Users,
+		CreateUsers:   cfg.CreateUsers,
 		BrowserTTL:    cfg.BrowserTTL,
 		RefreshBefore: cfg.RefreshBefore,
 	}

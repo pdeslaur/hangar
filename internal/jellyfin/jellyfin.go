@@ -11,6 +11,7 @@ package jellyfin
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -113,6 +114,22 @@ func (c *Client) UserID(ctx context.Context, name string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("%w: %q", ErrNoUser, name)
+}
+
+// CreateUser creates a user called name, with Jellyfin's defaults for a new
+// user and a random password nobody knows, and returns its ID.
+func (c *Client) CreateUser(ctx context.Context, name string) (string, error) {
+	var user struct {
+		ID string `json:"Id"`
+	}
+	in := map[string]string{"Name": name, "Password": rand.Text()}
+	if err := c.Do(ctx, http.MethodPost, "/Users/New", TokenHeader(c.Key), in, &user); err != nil {
+		return "", err
+	}
+	if user.ID == "" {
+		return "", fmt.Errorf("jellyfin: creating user %q: no ID in the response", name)
+	}
+	return user.ID, nil
 }
 
 // Ready returns nil once Jellyfin has started. While it starts, a setup

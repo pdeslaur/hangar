@@ -24,6 +24,28 @@ func TestJellyfin(t *testing.T) {
 		t.Error("UserID found carol")
 	}
 
+	// carol, created with Jellyfin's defaults: no administrator.
+	carol, err := c.CreateUser(ctx, "carol")
+	if err != nil {
+		t.Fatalf("CreateUser(carol): %v", err)
+	}
+	if found, err := c.UserID(ctx, "carol"); err != nil || found != carol {
+		t.Errorf("UserID(carol) = %q, %v, want %q", found, err, carol)
+	}
+	var created struct {
+		Name   string
+		Policy struct{ IsAdministrator bool }
+	}
+	if err := c.Do(ctx, http.MethodGet, "/Users/"+carol, jellyfin.TokenHeader(jellyfintest.Key), nil, &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.Name != "carol" || created.Policy.IsAdministrator {
+		t.Errorf("carol is %+v, want a user called carol, not an administrator", created)
+	}
+	if _, err := c.CreateUser(ctx, "carol"); err == nil {
+		t.Error("CreateUser created carol twice")
+	}
+
 	device := jellyfin.Device{Client: "Jellyfin Web", Name: "Firefox", ID: "sso-test-1", Version: "10.11.0"}
 	// login logs device in as userID, called name, returning its token.
 	login := func(userID, name string) string {

@@ -3,12 +3,14 @@ package jellyfinsso
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -244,4 +246,123 @@ func TestLoginJellyfin(t *testing.T) {
 	// Without Users, the signed-in name is the Jellyfin username.
 	unmapped := &SSO{Apps: apps, ServerID: "server1", UserHeader: userHeader, BrowserTTL: 8 * time.Hour, RefreshBefore: time.Hour}
 	login(unmapped, "alice")
+}
+
+// fakeCreating is a Jellyfin knowing alice, creating the users it's asked
+// to, and counting them.
+type fakeCreating struct {
+	mu      sync.Mutex
+	users   map[string]string
+	created int
+}
+
+func (f *fakeCreating) client(t *testing.T) *jellyfin.Client {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/Users":
+			var users []map[string]string
+			for name, id := range f.users {
+				users = append(users, map[string]string{"Name": name, "Id": id})
+			}
+			json.NewEncoder(w).Encode(users)
+		case r.Method == http.MethodPost && r.URL.Path == "/Users/New":
+			var in struct{ Name, Password string }
+			json.NewDecoder(r.Body).Decode(&in)
+			if in.Password == "" {
+				http.Error(w, "no password", http.StatusBadRequest)
+				return
+			}
+			f.created++
+			id := fmt.Sprintf("u%d", len(f.users)+1)
+			f.users[in.Name] = id
+			json.NewEncoder(w).Encode(map[string]string{"Name": in.Name, "Id": id})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return &jellyfin.Client{URL: srv.URL, HTTP: srv.Client()}
+}
+
+// TestSSOCreatesUsers checks that with CreateUsers, a signed-in user
+// Jellyfin doesn't have is created once, mapped by Users, and that without
+// it, none is.
+func TestSSOCreatesUsers(t *testing.T) {
+	look := func(s *SSO, name string) (user, int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		u, _ := s.lookUp(w, httptest.NewRequest(http.MethodGet, "/sso/", nil), name)
+		return u, w.Code
+	}
+
+	f := &fakeCreating{users: map[string]string{"alice": "u1"}}
+	s := &SSO{Apps: NewApps(nil, f.client(t)), CreateUsers: true}
+	if u, code := look(s, "alice"); u.id != "u1" || code != http.StatusOK || f.created != 0 {
+		t.Errorf("alice: %+v, status %d, %d created", u, code, f.created)
+	}
+	// Two first requests at once make one user.
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			if u, code := look(s, "carol"); u.id == "" || u.username != "carol" || code != http.StatusOK {
+				t.Errorf("carol: %+v, status %d", u, code)
+			}
+		})
+	}
+	wg.Wait()
+	if f.created != 1 {
+		t.Errorf("created %d users for carol, want 1", f.created)
+	}
+
+	// With Users, the Jellyfin username it maps to, and nobody it doesn't.
+	mapped := &SSO{Apps: s.Apps, CreateUsers: true, Users: map[string]string{"dave": "David"}}
+	if u, _ := look(mapped, "dave"); u.username != "David" || f.users["David"] == "" {
+		t.Errorf("dave: %+v, users %v", u, f.users)
+	}
+	if _, code := look(mapped, "mallory"); code != http.StatusForbidden || f.users["mallory"] != "" {
+		t.Errorf("mallory, unmapped: status %d, users %v", code, f.users)
+	}
+
+	// Without CreateUsers, nobody.
+	off := &SSO{Apps: s.Apps}
+	if _, code := look(off, "erin"); code != http.StatusForbidden || f.users["erin"] != "" {
+		t.Errorf("erin without CreateUsers: status %d, users %v", code, f.users)
+	}
+}
+
+// TestCreateUserJellyfin signs in a user a real Jellyfin doesn't have, which
+// CreateUsers creates, and whose token then reaches Jellyfin as them.
+func TestCreateUserJellyfin(t *testing.T) {
+	s := jellyfintest.Shared(t)
+	store, _ := openStore(t)
+	store.now = time.Now
+	client := &jellyfin.Client{URL: s.URL, Key: jellyfintest.Key, HTTP: http.DefaultClient}
+	apps := NewApps(store, client)
+	l := &SSO{
+		Apps:          apps,
+		ServerID:      "server1",
+		UserHeader:    userHeader,
+		BrowserTTL:    8 * time.Hour,
+		RefreshBefore: time.Hour,
+		CreateUsers:   true,
+	}
+	target, _ := url.Parse(s.URL)
+	proxy := httptest.NewServer(NewProxy(target, apps))
+	defer proxy.Close()
+
+	w := browse(t, l, http.MethodGet, "/sso/login", "newcomer", nil, nil)
+	m := storedSession.FindStringSubmatch(w.Body.String())
+	if w.Code != http.StatusOK || m == nil {
+		t.Fatalf("GET /sso/login: %d %s", w.Code, w.Body)
+	}
+	var session sessionResponse
+	if err := json.Unmarshal([]byte(m[1]), &session); err != nil {
+		t.Fatal(err)
+	}
+	if status, name := jellyfintest.Me(t, proxy.URL, session.AccessToken); status != http.StatusOK || name != "newcomer" {
+		t.Errorf("/Users/Me with newcomer's token: %d %q", status, name)
+	}
 }
