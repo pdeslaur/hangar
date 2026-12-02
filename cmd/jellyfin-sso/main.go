@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net"
 	"net/http"
@@ -37,6 +38,14 @@ type config struct {
 	// /internal/ alone. A host:port, or unix:PATH for a socket, which only
 	// what shares its directory reaches.
 	InternalAddr string `env:"INTERNAL_ADDR"`
+	// ServiceAddr, if set, is where a service reaches Jellyfin as
+	// ServiceUser, like through an mTLS tunnel, and only it: a request there
+	// with a token that is no live jellyfin-sso token's acts as ServiceUser.
+	// A host:port, or unix:PATH for a socket.
+	ServiceAddr string `env:"SERVICE_ADDR"`
+	// ServiceUser is the Jellyfin username ServiceAddr acts as, required
+	// with it.
+	ServiceUser string `env:"SERVICE_USER"`
 	// JellyfinURL is Jellyfin's, which nothing else should reach.
 	JellyfinURL string `env:"JELLYFIN_URL,default=http://127.0.0.1:8096"`
 	// JellyfinDB is Jellyfin's database, where it writes its API key, a
@@ -96,6 +105,9 @@ func waitForJellyfin(ctx context.Context, client *jellyfin.Client) error {
 }
 
 func run(ctx context.Context, cfg *config) error {
+	if (cfg.ServiceAddr == "") != (cfg.ServiceUser == "") {
+		return errors.New("SERVICE_ADDR and SERVICE_USER go together")
+	}
 	target, err := url.Parse(cfg.JellyfinURL)
 	if err != nil {
 		return err
@@ -164,6 +176,20 @@ func run(ctx context.Context, cfg *config) error {
 	if cfg.InternalAddr != "" {
 		handlers[cfg.InternalAddr] = sso.Internal()
 	}
+	if cfg.ServiceAddr != "" {
+		userID, err := client.UserID(ctx, cfg.ServiceUser)
+		if err != nil {
+			return fmt.Errorf("SERVICE_USER %s: %w", cfg.ServiceUser, err)
+		}
+		service := &jellyfinsso.Service{
+			Jellyfin: client,
+			UserID:   userID,
+			Username: cfg.ServiceUser,
+			// The same ID at each start, which ends the last start's token.
+			Device: jellyfin.Device{Client: "jellyfin-sso", Name: "jellyfin-sso service", ID: "jellyfin-sso-service", Version: "1"},
+		}
+		handlers[cfg.ServiceAddr] = jellyfinsso.NewServiceProxy(target, apps, service)
+	}
 
 	errs := make(chan error, len(handlers))
 	for addr, handler := range handlers {
@@ -176,7 +202,8 @@ func run(ctx context.Context, cfg *config) error {
 	if err := systemd.Ready(); err != nil {
 		return err
 	}
-	clog.InfoContext(ctx, "listening", "addr", cfg.Addr, "internal", cfg.InternalAddr, "jellyfin", cfg.JellyfinURL, "server", serverID)
+	clog.InfoContext(ctx, "listening", "addr", cfg.Addr, "internal", cfg.InternalAddr, "service", cfg.ServiceAddr,
+		"service_user", cfg.ServiceUser, "jellyfin", cfg.JellyfinURL, "server", serverID)
 	for range handlers {
 		if err := <-errs; err != nil {
 			return err
