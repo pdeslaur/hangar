@@ -94,6 +94,7 @@ checks:
         - cgr.dev
         - "*.cgr.dev"
         - "*.r2.cloudflarestorage.com"
+        - index.docker.io
         - registry-1.docker.io
         - auth.docker.io
         - production.cloudflare.docker.com
