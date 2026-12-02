@@ -61,7 +61,8 @@ checks:
       JELLYFIN_IMAGE: lscr.io/linuxserver/jellyfin:latest
       HOMEASSISTANT_IMAGE: ghcr.io/home-assistant/home-assistant:stable
     script: |
-      dockerd >/tmp/dockerd.log 2>&1 &
+      mount | grep -E ' on /(var|var/lib|var/tmp|tmp)? '
+      dockerd --data-root /var/tmp/docker >/tmp/dockerd.log 2>&1 &
       for i in $(seq 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
       docker info >/dev/null || { cat /tmp/dockerd.log; exit 1; }
       for image in "$TUWUNEL_IMAGE" "$JELLYFIN_IMAGE" "$HOMEASSISTANT_IMAGE"; do
