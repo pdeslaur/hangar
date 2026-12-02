@@ -18,7 +18,7 @@ flowchart LR
 jellyfin-sso does no OIDC itself: the reverse proxy signs users in and tells jellyfin-sso who they are in a header, on `/sso/*` alone. Every other path, `/sso-static/*` included, goes to jellyfin-sso without a sign-on, since apps can't do one: their requests carry a jellyfin-sso token instead. `/sso-static/` holds the pages' scripts and styles, and `sso.js`, which jellyfin-web loads before anyone has signed in: it's what sends them to `/sso/login`, and, once they sign out, to `/sso/logout`.
 
 1. **The identity provider.** Register an OIDC client for the reverse proxy, its redirect URI under `/sso/` (`/sso/callback` below), and limit it to the users allowed Jellyfin, like a group: without `USERS`, whoever signs in gets the Jellyfin user of the same name.
-2. **Jellyfin.** Make the users, with the identity provider's usernames, or map them with `USERS`. Enable Quick Connect in the dashboard's general settings. Have it listen on loopback alone, under Networking, so only jellyfin-sso, in the same pod or network namespace, reaches it, and publish no port of its own. Under Networking too, add `127.0.0.1` to its known proxies: otherwise Jellyfin ignores the client's address in `X-Forwarded-For`, which jellyfin-sso passes on from the reverse proxy, and takes every client for jellyfin-sso, on its local network, where it lifts its remote-access restrictions and bitrate limits.
+2. **Jellyfin.** Make the users, with the identity provider's usernames, or map them with `USERS`, or set `CREATE_USERS` for jellyfin-sso to make them. Enable Quick Connect in the dashboard's general settings. Have it listen on loopback alone, under Networking, so only jellyfin-sso, in the same pod or network namespace, reaches it, and publish no port of its own. Under Networking too, add `127.0.0.1` to its known proxies: otherwise Jellyfin ignores the client's address in `X-Forwarded-For`, which jellyfin-sso passes on from the reverse proxy, and takes every client for jellyfin-sso, on its local network, where it lifts its remote-access restrictions and bitrate limits.
 3. **jellyfin-sso.** Run it beside Jellyfin, with Jellyfin's `/config` mounted read-write for `JELLYFIN_DB`. It keeps its sessions beside Jellyfin's database, so they're backed up and restored with it.
 4. **The reverse proxy.** Send everything to jellyfin-sso. On `/sso/*`, sign users in and set `USER_HEADER` to their username, and sign them out on `/sso/logout`, of the identity provider too. Everywhere, remove a client's own `USER_HEADER`, and set `X-Forwarded-For` to the client's address, replacing a client's own, as Caddy does unless told to trust it. With Caddy and [caddy-pocketid](https://github.com/pdeslaur/caddy-pocketid) 0.4.0 or later, whose client in PocketID has `https://jellyfin.example.com/` among its logout callback URLs:
 
@@ -66,7 +66,7 @@ Jellyfin trusts the `X-Forwarded-For` that jellyfin-sso passes on from the rever
 
 Whatever reaches `INTERNAL_ADDR` signs in as any user jellyfin-sso maps, like the reverse proxy: only the services trusted to sign their users in should. `/internal/` takes JSON alone, which a browser sends another site only after a CORS preflight it never answers, so a page can't have a browser reaching `INTERNAL_ADDR` approve a code.
 
-With `USERS`, only the users it maps sign in, as the Jellyfin users it names. Without it, every user the sign-on lets through signs in as the Jellyfin user of the same name, compared without case, so the identity provider decides who gets in. Either way, jellyfin-sso creates no Jellyfin user.
+With `USERS`, only the users it maps sign in, as the Jellyfin users it names. Without it, every user the sign-on lets through signs in as the Jellyfin user of the same name, compared without case, so the identity provider decides who gets in. With `CREATE_USERS`, jellyfin-sso creates a Jellyfin user it doesn't find, on its first sign-in or first approved code, with Jellyfin's defaults for a new user and a password nobody knows; otherwise it creates none.
 
 ## Configuration
 
@@ -80,6 +80,7 @@ With `USERS`, only the users it maps sign in, as the Jellyfin users it names. Wi
 | `API_KEY_NAME` | `jellyfin-sso` | Its API key's name in Jellyfin. |
 | `USER_HEADER` | `X-SSO-User` | The header naming the signed-in user on requests to `/sso/`. |
 | `USERS` | | The users allowed in and their Jellyfin usernames, like `phil:Phil,anna:Anna`. Without it, everyone the sign-on lets through, as the Jellyfin user of the same name. |
+| `CREATE_USERS` | `false` | Create the Jellyfin user of a signed-in user Jellyfin doesn't have, with Jellyfin's defaults for a new user. |
 | `BROWSER_TTL` | `8h` | How long a browser's token lasts. |
 | `REFRESH_BEFORE` | `1h` | How long before its token expires a browser refreshes it, at most half of `BROWSER_TTL`. |
 | `IDLE` | `1080h` | How long a session lasts unused: 45 days. |

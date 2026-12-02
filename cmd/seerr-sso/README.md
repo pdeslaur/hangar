@@ -17,7 +17,7 @@ flowchart LR
 ```
 
 1. **jellyfin-sso.** Set its `INTERNAL_ADDR`, and let only Seerr's pod reach it, like through an mTLS tunnel: whatever does signs in to Jellyfin as any of its users.
-2. **Seerr.** Point its Jellyfin server at jellyfin-sso's public address. For its library sync, its API key has to be a jellyfin-sso token, since jellyfin-sso passes no Jellyfin token to Jellyfin: sign in an app with a one-time code from jellyfin-sso's account page, as a Jellyfin admin, and use its `AccessToken`. Turn on "Enable Proxy Support" in its network settings, for its secure session cookie; its CSRF protection can be on or off. Import its users from Jellyfin, or enable new Jellyfin sign-ins.
+2. **Seerr.** Point its Jellyfin server at jellyfin-sso's public address. For its library sync, its API key has to be a jellyfin-sso token, since jellyfin-sso passes no Jellyfin token to Jellyfin: sign in an app with a one-time code from jellyfin-sso's account page, as a Jellyfin admin, and use its `AccessToken`. Turn on "Enable Proxy Support" in its network settings, for its secure session cookie; its CSRF protection can be on or off. Import its users from Jellyfin, or enable new Jellyfin sign-ins, which, with jellyfin-sso's `CREATE_USERS`, lets a user start at Seerr.
 3. **seerr-sso.** Run it in Seerr's pod.
 4. **The reverse proxy.** Send everything to seerr-sso. On `/sso/*`, sign users in and set `USER_HEADER` to their username, the one jellyfin-sso maps, and sign them out on `/sso/logout`, of the identity provider too. Everywhere, remove a client's own `USER_HEADER`. With Caddy and [caddy-pocketid](https://github.com/pdeslaur/caddy-pocketid):
 
