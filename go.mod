@@ -18,6 +18,7 @@ require (
 	github.com/spiffe/go-spiffe/v2 v2.10.0
 	github.com/spiffe/spire-api-sdk v1.16.0
 	go.mau.fi/util v0.11.1
+	go.yaml.in/yaml/v3 v3.0.5
 	golang.org/x/oauth2 v0.38.0
 	google.golang.org/grpc v1.85.0
 	gorm.io/driver/sqlite v1.6.0

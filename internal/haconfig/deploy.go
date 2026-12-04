@@ -20,13 +20,17 @@ import (
 	"github.com/chainguard-dev/clog"
 )
 
+// ReloadPackages stands, in Owned, for the reloads the configuration that
+// changed in the packages needs, which packageReloads finds.
+const ReloadPackages = "packages"
+
 // Owned are the directories the repository owns, by the reload a change to
 // each needs.
 var Owned = map[string]string{
 	"automations": ReloadAutomation,
 	"scripts":     ReloadScript,
 	"scenes":      ReloadScene,
-	"packages":    ReloadAll,
+	"packages":    ReloadPackages,
 	"dashboards":  ReloadNone,
 }
 
@@ -179,6 +183,15 @@ func (d *Deployer) Apply(ctx context.Context, sha string) error {
 		return d.applied(ctx, sha, fmt.Sprintf("Nothing Home Assistant loads changed in %s.", sha))
 	}
 
+	// Before the swap, while the deployed packages are still in place.
+	var packages []string
+	if slices.Contains(changed, "packages") {
+		packages, err = packageReloads(filepath.Join(d.Dir, "packages"), filepath.Join(staging, "packages"))
+		if err != nil {
+			return err
+		}
+	}
+
 	previous := filepath.Join(d.Dir, StateDir, "previous")
 	if moved, err := swap(d.Dir, staging, previous, changed); err != nil {
 		return errors.Join(err, restore(d.Dir, previous, moved))
@@ -194,12 +207,13 @@ func (d *Deployer) Apply(ctx context.Context, sha string) error {
 		return d.skip(ctx, sha, "failure", fmt.Sprintf("Home Assistant %s refused %s, which was rolled back:\n\n%s", version, sha, errs))
 	}
 
-	reloads := reloadsOf(changed)
+	reloads := reloadsOf(changed, packages)
 	clog.InfoContext(ctx, "deployed", "sha", sha, "changed", changed, "reloads", reloads)
 	if len(reloads) == 0 {
 		return d.applied(ctx, sha, fmt.Sprintf("Deployed %s to Home Assistant %s: changed %s, which needs no reload.", sha, version, strings.Join(changed, ", ")))
 	}
-	if err := d.Hass.Reload(ctx, reloads); err != nil {
+	unreloadable, err := d.Hass.Reload(ctx, reloads)
+	if err != nil {
 		// The files are valid and stay: the next reload or restart picks
 		// them up.
 		message := fmt.Sprintf("Deployed %s, but reloading failed: %v", sha, err)
@@ -210,7 +224,12 @@ func (d *Deployer) Apply(ctx context.Context, sha string) error {
 		d.state.Applied = sha
 		return errors.Join(err, d.save())
 	}
-	return d.applied(ctx, sha, fmt.Sprintf("Deployed %s to Home Assistant %s: changed %s, and reloaded %s.", sha, version, strings.Join(changed, ", "), strings.Join(reloads, ", ")))
+	summary := fmt.Sprintf("Deployed %s to Home Assistant %s: changed %s, and reloaded %s.", sha, version, strings.Join(changed, ", "), strings.Join(reloads, ", "))
+	if len(unreloadable) > 0 {
+		clog.WarnContext(ctx, "deployed configuration that only a restart loads", "sha", sha, "domains", unreloadable)
+		summary += fmt.Sprintf(" %s can't reload: Home Assistant loads its configuration at its next restart.", strings.Join(unreloadable, ", "))
+	}
+	return d.applied(ctx, sha, summary)
 }
 
 // applied records sha as deployed, and reports it with summary.
@@ -244,20 +263,29 @@ func (d *Deployer) report(ctx context.Context, sha, conclusion, title, summary s
 }
 
 // reloadsOf returns the reloads the changed directories and UI files need,
-// each once: all of them at once when packages changed, and none for
-// dashboards.
-func reloadsOf(changed []string) []string {
+// each once: packages' for the packages, none for dashboards, and only
+// ReloadAll when packages' holds it.
+func reloadsOf(changed, packages []string) []string {
 	var reloads []string
+	add := func(reload string) {
+		if reload != ReloadNone && !slices.Contains(reloads, reload) {
+			reloads = append(reloads, reload)
+		}
+	}
 	for _, name := range changed {
 		reload, ok := Owned[name]
 		if !ok {
 			reload = UIFiles[name]
 		}
-		if reload == ReloadAll {
+		if reload != ReloadPackages {
+			add(reload)
+			continue
+		}
+		if slices.Contains(packages, ReloadAll) {
 			return []string{ReloadAll}
 		}
-		if reload != ReloadNone && !slices.Contains(reloads, reload) {
-			reloads = append(reloads, reload)
+		for _, reload := range packages {
+			add(reload)
 		}
 	}
 	return reloads

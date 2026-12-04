@@ -117,6 +117,8 @@ func TestDeployAppliesCommitOnceChecksPass(t *testing.T) {
 
 func TestDeployReloadsWhatChanged(t *testing.T) {
 	d, gh, fh := newDeployer(t)
+	// Home Assistant has no light.reload.
+	fh.unreloadable = []string{"light"}
 	ctx := context.Background()
 	apply := func(files map[string]string) {
 		t.Helper()
@@ -133,17 +135,23 @@ func TestDeployReloadsWhatChanged(t *testing.T) {
 	apply(map[string]string{"scripts/bed.yaml": "bed: {}\n", "packages/lights.yaml": "light: []\n"})
 	apply(map[string]string{"scripts/bed.yaml": "bed: {}\n", "packages/lights.yaml": "light: []\n", "dashboards/home.yaml": "views: []\n"})
 	apply(map[string]string{"scripts/bed.yaml": "bed:\n", "packages/lights.yaml": "light: []\n", "dashboards/home.yaml": "views: [{}]\n"})
+	apply(map[string]string{"scripts/bed.yaml": "bed:\n", "packages/lights.yaml": "light: []\nscript:\n  wake: {}\n", "dashboards/home.yaml": "views: [{}]\n"})
+	apply(map[string]string{"scripts/bed.yaml": "bed:\n", "packages/lights.yaml": "light: [\n", "dashboards/home.yaml": "views: [{}]\n"})
 
 	want := [][]string{
 		{ReloadScene, ReloadScript},
 		{ReloadScript},
 		// The README changed nothing deployed.
-		// A package can hold anything: everything, once. The scene's
+		// A package reloads the domains it configures; the scene's
 		// removal rides along.
-		{ReloadAll},
+		{"light", ReloadScene},
 		// Home Assistant reads a changed dashboard again by itself: no
 		// reload for the dashboard alone, nor beside a script.
 		{ReloadScript},
+		// A script in a package, once.
+		{ReloadScript},
+		// A package that doesn't parse could hold anything: everything.
+		{ReloadAll},
 	}
 	if got := fh.calls().reloads; !slices.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("reloads = %v, want %v", got, want)
