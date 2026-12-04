@@ -19,12 +19,13 @@ const (
 	KindSync = "sync"
 )
 
-// Reloads, the domains Hass.Reload takes.
+// Reloads Hass.Reload takes, beside any other domain's.
 const (
 	ReloadAutomation = "automation"
 	ReloadScript     = "script"
 	ReloadScene      = "scene"
-	// ReloadAll reloads every integration configured in YAML, for packages.
+	// ReloadAll reloads every integration configured in YAML, for a package
+	// that doesn't parse.
 	ReloadAll = "all"
 	// ReloadNone reloads nothing, for YAML dashboards, which Home Assistant
 	// reads again once their file's modification time passes its copy's.
@@ -70,11 +71,17 @@ func (h *Hass) Check(ctx context.Context) (string, error) {
 	return resp.Errors, err
 }
 
-// Reload reloads domains, Reload constants, one after the other.
-func (h *Hass) Reload(ctx context.Context, domains []string) error {
-	return h.do(ctx, http.MethodPost, "/reload", struct {
+// Reload reloads domains, one after the other, each through its reload
+// service, or ReloadAll. It returns the domains that have no reload service,
+// whose configuration only a restart loads.
+func (h *Hass) Reload(ctx context.Context, domains []string) (unreloadable []string, err error) {
+	var resp struct {
+		Unreloadable []string `json:"unreloadable"`
+	}
+	err = h.do(ctx, http.MethodPost, "/reload", struct {
 		Domains []string `json:"domains"`
-	}{domains}, nil)
+	}{domains}, &resp)
+	return resp.Unreloadable, err
 }
 
 // Failed raises kind's notification with message, and fires

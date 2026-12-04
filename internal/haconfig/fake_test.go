@@ -408,9 +408,11 @@ type fakeHass struct {
 	// checked holds what the owned directories held at each check.
 	checked []map[string][]byte
 	reloads [][]string
-	failed  []string
-	succeed []string
-	dir     string
+	// unreloadable are the domains without a reload service.
+	unreloadable []string
+	failed       []string
+	succeed      []string
+	dir          string
 }
 
 func newFakeHass(t *testing.T, dir string) (*fakeHass, *Hass) {
@@ -459,7 +461,13 @@ func (h *fakeHass) serve(w http.ResponseWriter, r *http.Request) {
 			domains = append(domains, d.(string))
 		}
 		h.reloads = append(h.reloads, domains)
-		writeJSON(w, map[string]any{})
+		unreloadable := []string{}
+		for _, d := range domains {
+			if slices.Contains(h.unreloadable, d) {
+				unreloadable = append(unreloadable, d)
+			}
+		}
+		writeJSON(w, map[string]any{"unreloadable": unreloadable})
 	case "/failed":
 		h.failed = append(h.failed, body["kind"].(string)+": "+body["message"].(string))
 		writeJSON(w, map[string]any{})

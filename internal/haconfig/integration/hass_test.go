@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +34,19 @@ shell_command:
   touch_reloaded: touch /config/reloaded
 
 config_sync:
+`
+
+// carPackage configures group and template, which register their reload
+// services as they load.
+const carPackage = `binary_sensor:
+  - platform: group
+    name: Car openings
+    entities:
+      - binary_sensor.door
+template:
+  - sensor:
+      - name: Range
+        state: "{{ 170 }}"
 `
 
 // reloaded runs the shell command when config_sync_succeeded fires.
@@ -73,6 +87,9 @@ func TestHomeAssistant(t *testing.T) {
 		if err := os.Mkdir(filepath.Join(dir, name), 0o755); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "packages", "car.yaml"), []byte(carPackage), 0o644); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := integration.Install(dir); err != nil {
 		t.Fatal(err)
@@ -139,7 +156,7 @@ func TestHomeAssistant(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "automations", "reloaded.yaml"), []byte(reloaded), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := hass.Reload(ctx, []string{haconfig.ReloadAutomation}); err != nil {
+		if _, err := hass.Reload(ctx, []string{haconfig.ReloadAutomation}); err != nil {
 			t.Fatal(err)
 		}
 		if err := hass.Succeeded(ctx, haconfig.KindDeploy, "after"); err != nil {
@@ -156,14 +173,20 @@ func TestHomeAssistant(t *testing.T) {
 			time.Sleep(200 * time.Millisecond)
 		}
 
-		if err := hass.Reload(ctx, []string{haconfig.ReloadScript, haconfig.ReloadScene, haconfig.ReloadAll}); err != nil {
+		// Domains a package configures, like car.yaml's group, through
+		// their own reload; the core's; and wake_on_lan, which has none.
+		unreloadable, err := hass.Reload(ctx, []string{haconfig.ReloadScript, haconfig.ReloadScene, "group", "template", "homeassistant", "wake_on_lan", haconfig.ReloadAll})
+		if err != nil {
 			t.Fatal(err)
+		}
+		if want := []string{"wake_on_lan"}; !slices.Equal(unreloadable, want) {
+			t.Errorf("unreloadable = %v, want %v", unreloadable, want)
 		}
 	})
 
 	t.Run("refusals", func(t *testing.T) {
-		if err := hass.Reload(ctx, []string{"homeassistant"}); err == nil {
-			t.Error("reloaded a domain it doesn't deploy")
+		if _, err := hass.Reload(ctx, []string{"not a domain"}); err == nil {
+			t.Error("reloaded something that isn't a domain")
 		}
 		if err := hass.Failed(ctx, "other", "sha", "message"); err == nil {
 			t.Error("reported an unknown kind")

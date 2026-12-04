@@ -16,7 +16,7 @@ from aiohttp import web
 from homeassistant.components import persistent_notification
 from homeassistant.config import async_check_ha_config_file
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, __version__
-from homeassistant.core import Event, HomeAssistant
+from homeassistant.core import Event, HomeAssistant, valid_domain
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
@@ -30,12 +30,10 @@ CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
 DIRECTORY = ".config_sync"
 SOCKET = "api.sock"
 
-# The reload service of each domain ha-config-sync deploys. "all" is for
-# packages, which can hold any integration's configuration.
+# The reload services that aren't a domain's own "reload". "all" is for a
+# package that doesn't parse, which can hold any integration's configuration.
 RELOADS = {
-    "automation": ("automation", "reload"),
-    "script": ("script", "reload"),
-    "scene": ("scene", "reload"),
+    "homeassistant": ("homeassistant", "reload_core_config"),
     "all": ("homeassistant", "reload_all"),
 }
 
@@ -57,14 +55,21 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def reload(request: web.Request) -> web.Response:
         body = await request.json()
         domains = body.get("domains")
-        if not isinstance(domains, list) or not all(d in RELOADS for d in domains):
-            return _error(400, f"domains must be a list of {sorted(RELOADS)}")
+        if not isinstance(domains, list) or not all(isinstance(d, str) and valid_domain(d) for d in domains):
+            return _error(400, "domains must be a list of domains")
+        # A domain without a reload service, like wake_on_lan, loads its
+        # configuration only as Home Assistant starts.
+        unreloadable = []
         for domain in domains:
+            service = RELOADS.get(domain, (domain, "reload"))
+            if not hass.services.has_service(*service):
+                unreloadable.append(domain)
+                continue
             try:
-                await hass.services.async_call(*RELOADS[domain], blocking=True)
+                await hass.services.async_call(*service, blocking=True)
             except HomeAssistantError as err:
                 return _error(500, f"reloading {domain}: {err}")
-        return web.json_response({})
+        return web.json_response({"unreloadable": unreloadable})
 
     async def failed(request: web.Request) -> web.Response:
         body = await request.json()
