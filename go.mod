@@ -3,9 +3,9 @@ module github.com/pdeslaur/hangar
 go 1.27.4
 
 require (
-	chainguard.dev/sdk v0.4.23
+	chainguard.dev/sdk v0.4.28
 	github.com/aws/aws-sdk-go-v2 v1.49.0
-	github.com/aws/aws-sdk-go-v2/config v1.33.25
+	github.com/aws/aws-sdk-go-v2/config v1.33.26
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.1
 	github.com/chainguard-dev/clog v1.8.1
 	github.com/emersion/go-smtp v0.26.0
