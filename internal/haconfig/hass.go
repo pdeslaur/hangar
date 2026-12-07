@@ -27,6 +27,9 @@ const (
 	// ReloadAll reloads every integration configured in YAML, for a package
 	// that doesn't parse.
 	ReloadAll = "all"
+	// ReloadThemes reloads the frontend's themes, through
+	// frontend.reload_themes.
+	ReloadThemes = "themes"
 	// ReloadNone reloads nothing, for YAML dashboards, which Home Assistant
 	// reads again once their file's modification time passes its copy's.
 	ReloadNone = ""

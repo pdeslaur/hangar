@@ -31,10 +31,12 @@ DIRECTORY = ".config_sync"
 SOCKET = "api.sock"
 
 # The reload services that aren't a domain's own "reload". "all" is for a
-# package that doesn't parse, which can hold any integration's configuration.
+# package that doesn't parse, which can hold any integration's configuration;
+# "themes" for the frontend's themes.
 RELOADS = {
     "homeassistant": ("homeassistant", "reload_core_config"),
     "all": ("homeassistant", "reload_all"),
+    "themes": ("frontend", "reload_themes"),
 }
 
 # What ha-config-sync reports on: deploying from git, or syncing the UI's
