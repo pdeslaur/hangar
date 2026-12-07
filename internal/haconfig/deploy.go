@@ -32,6 +32,7 @@ var Owned = map[string]string{
 	"scenes":      ReloadScene,
 	"packages":    ReloadPackages,
 	"dashboards":  ReloadNone,
+	"themes":      ReloadThemes,
 }
 
 // UIFiles are the files Home Assistant's UI editors write, by the reload a

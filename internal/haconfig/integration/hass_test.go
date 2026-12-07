@@ -30,6 +30,9 @@ script code: !include_dir_merge_named scripts/
 scene ui: !include scenes.yaml
 scene code: !include_dir_merge_list scenes/
 
+frontend:
+  themes: !include_dir_merge_named themes/
+
 shell_command:
   touch_reloaded: touch /config/reloaded
 
@@ -174,8 +177,9 @@ func TestHomeAssistant(t *testing.T) {
 		}
 
 		// Domains a package configures, like car.yaml's group, through
-		// their own reload; the core's; and wake_on_lan, which has none.
-		unreloadable, err := hass.Reload(ctx, []string{haconfig.ReloadScript, haconfig.ReloadScene, "group", "template", "homeassistant", "wake_on_lan", haconfig.ReloadAll})
+		// their own reload; the themes'; the core's; and wake_on_lan, which
+		// has none.
+		unreloadable, err := hass.Reload(ctx, []string{haconfig.ReloadScript, haconfig.ReloadScene, haconfig.ReloadThemes, "group", "template", "homeassistant", "wake_on_lan", haconfig.ReloadAll})
 		if err != nil {
 			t.Fatal(err)
 		}

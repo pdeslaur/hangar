@@ -136,7 +136,8 @@ func TestDeployReloadsWhatChanged(t *testing.T) {
 	apply(map[string]string{"scripts/bed.yaml": "bed: {}\n", "packages/lights.yaml": "light: []\n", "dashboards/home.yaml": "views: []\n"})
 	apply(map[string]string{"scripts/bed.yaml": "bed:\n", "packages/lights.yaml": "light: []\n", "dashboards/home.yaml": "views: [{}]\n"})
 	apply(map[string]string{"scripts/bed.yaml": "bed:\n", "packages/lights.yaml": "light: []\nscript:\n  wake: {}\n", "dashboards/home.yaml": "views: [{}]\n"})
-	apply(map[string]string{"scripts/bed.yaml": "bed:\n", "packages/lights.yaml": "light: [\n", "dashboards/home.yaml": "views: [{}]\n"})
+	apply(map[string]string{"scripts/bed.yaml": "bed:\n", "packages/lights.yaml": "light: []\nscript:\n  wake: {}\n", "dashboards/home.yaml": "views: [{}]\n", "themes/holiday.yaml": "holiday: {}\n"})
+	apply(map[string]string{"scripts/bed.yaml": "bed:\n", "packages/lights.yaml": "light: [\n", "dashboards/home.yaml": "views: [{}]\n", "themes/holiday.yaml": "holiday: {}\n"})
 
 	want := [][]string{
 		{ReloadScene, ReloadScript},
@@ -150,6 +151,8 @@ func TestDeployReloadsWhatChanged(t *testing.T) {
 		{ReloadScript},
 		// A script in a package, once.
 		{ReloadScript},
+		// A theme, the themes alone.
+		{ReloadThemes},
 		// A package that doesn't parse could hold anything: everything.
 		{ReloadAll},
 	}
