@@ -258,6 +258,77 @@ func TestDeploySkipsCommitWithoutChecks(t *testing.T) {
 	}
 }
 
+func TestDeployAppliesMergeOnItsPullRequestsChecks(t *testing.T) {
+	d, gh, fh := newDeployer(t)
+	ctx := context.Background()
+	files := map[string]string{"automations/a.yaml": "a\n"}
+	head, merged := gh.mergePull(files, files)
+	gh.setChecks(head, "completed", "success")
+
+	// The merge's own Checks haven't run: its pull request's passed on the
+	// same files.
+	if err := d.Poll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, filepath.Join(d.Dir, "automations", "a.yaml")); got != "a\n" {
+		t.Errorf("automations/a.yaml = %q", got)
+	}
+	if d.state.Applied != merged {
+		t.Errorf("applied = %q, want %q", d.state.Applied, merged)
+	}
+	if got, want := gh.reported(merged), []string{DeployCheck + ": success: Deployed"}; !slices.Equal(got, want) {
+		t.Errorf("check runs = %q, want %q", got, want)
+	}
+	if len(fh.calls().checked) != 1 {
+		t.Errorf("checked %d times, want once", len(fh.calls().checked))
+	}
+}
+
+func TestDeployWaitsForMergeWhosePullRequestDiffers(t *testing.T) {
+	tests := []struct {
+		name       string
+		merged     map[string]string
+		conclusion string
+	}{{
+		// main moved since the pull request's branch: the merge holds
+		// files its Checks never saw.
+		name:       "other files",
+		merged:     map[string]string{"automations/a.yaml": "a\n", "automations/b.yaml": "b\n"},
+		conclusion: "success",
+	}, {
+		name:       "failed Checks",
+		merged:     map[string]string{"automations/a.yaml": "a\n"},
+		conclusion: "failure",
+	}}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d, gh, fh := newDeployer(t)
+			ctx := context.Background()
+			head, merged := gh.mergePull(map[string]string{"automations/a.yaml": "a\n"}, tt.merged)
+			gh.setChecks(head, "completed", tt.conclusion)
+
+			if err := d.Poll(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if len(fh.calls().checked) != 0 {
+				t.Fatal("deployed before the merge's own Checks passed")
+			}
+			if d.state.Skipped != "" {
+				t.Errorf("skipped %q, want it still waiting", d.state.Skipped)
+			}
+
+			// The merge's own Checks decide.
+			gh.setChecks(merged, "completed", "success")
+			if err := d.Poll(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if d.state.Applied != merged {
+				t.Errorf("applied = %q, want %q", d.state.Applied, merged)
+			}
+		})
+	}
+}
+
 func TestExtractOwnedKeepsOnlyOwnedRegularFiles(t *testing.T) {
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)

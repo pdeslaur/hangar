@@ -57,6 +57,9 @@ type fakePull struct {
 	head, base string
 	open       bool
 	merged     bool
+	// mergeCommit and mergedHead are, once merged, the commit it was
+	// squashed into and the head it squashed.
+	mergeCommit, mergedHead string
 }
 
 func newFakeGitHub(t *testing.T) (*fakeGitHub, *GitHub) {
@@ -118,6 +121,20 @@ func (f *fakeGitHub) setChecks(sha, status, conclusion string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.checks[sha] = fakeCheck{status, conclusion}
+}
+
+// mergePull commits head on a pull request's branch, and squash-merges it
+// onto main as merged, which may hold other files than head, as when main
+// moved since the branch. It returns the head commit and the merge commit.
+func (f *fakeGitHub) mergePull(head, merged map[string]string) (headSHA, mergeSHA string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := &fakePull{number: f.nextPull, head: fmt.Sprintf("pull-%d", f.nextPull), base: "main", merged: true}
+	f.nextPull++
+	p.mergedHead = f.commitLocked(p.head, f.treeLocked(head), "head")
+	p.mergeCommit = f.commitLocked(p.base, f.treeLocked(merged), "squash")
+	f.pulls[p.number] = p
+	return p.mergedHead, p.mergeCommit
 }
 
 // reported returns the check runs created on sha.
@@ -207,6 +224,19 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 			runs = append(runs, own)
 		}
 		writeJSON(w, map[string]any{"check_runs": runs})
+	case route == "GET commits" && len(parts) == 3 && parts[2] == "pulls":
+		pulls := []map[string]any{}
+		for _, p := range f.pulls {
+			if p.merged && p.mergeCommit == parts[1] {
+				pulls = append(pulls, map[string]any{
+					"number":           p.number,
+					"merge_commit_sha": p.mergeCommit,
+					"merged_at":        "2026-12-07T20:00:00Z",
+					"head":             map[string]string{"sha": p.mergedHead},
+				})
+			}
+		}
+		writeJSON(w, pulls)
 	case route == "POST check-runs":
 		var req struct {
 			Name       string `json:"name"`
@@ -344,7 +374,8 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, `{"message":"Head branch was modified"}`, http.StatusConflict)
 			return
 		}
-		f.commitLocked(p.base, f.commits[f.branches[p.head]].tree, "squash")
+		p.mergedHead = f.branches[p.head]
+		p.mergeCommit = f.commitLocked(p.base, f.commits[p.mergedHead].tree, "squash")
 		p.open, p.merged = false, true
 		writeJSON(w, map[string]any{"merged": true})
 	default:

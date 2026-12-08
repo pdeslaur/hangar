@@ -130,6 +130,16 @@ func (d *Deployer) Poll(ctx context.Context) error {
 	}
 	switch checks {
 	case ChecksPending:
+		// A squash merge of an up-to-date pull request holds the files its
+		// Checks already passed on: no need to wait for the commit's own.
+		pull, number, err := d.GitHub.PullChecks(ctx, sha)
+		if err != nil {
+			clog.WarnContext(ctx, "looking for the pull request's Checks", "sha", sha, "error", err)
+		}
+		if pull == ChecksPassed {
+			clog.InfoContext(ctx, "deploying on its pull request's Checks", "sha", sha, "pull", number)
+			return d.Apply(ctx, sha)
+		}
 		if time.Since(d.pendingSince) < d.ChecksTimeout {
 			return nil
 		}
