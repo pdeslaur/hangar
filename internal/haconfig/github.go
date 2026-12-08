@@ -79,6 +79,36 @@ func (g *GitHub) Checks(ctx context.Context, sha string) (ChecksState, error) {
 	return state, nil
 }
 
+// PullChecks returns the state of the Chainguard Checks of the pull request
+// merged as sha, and its number, when sha holds the same tree as the pull
+// request's head: the same files, already checked before merging.
+// Otherwise, it returns ChecksPending and 0.
+func (g *GitHub) PullChecks(ctx context.Context, sha string) (ChecksState, int, error) {
+	pulls, _, err := g.PullRequests.ListPullRequestsWithCommit(ctx, g.Owner, g.Repo, sha, nil)
+	if err != nil {
+		return ChecksPending, 0, err
+	}
+	for _, p := range pulls {
+		if p.GetMergeCommitSHA() != sha || p.GetMergedAt().IsZero() {
+			continue
+		}
+		merged, _, err := g.Git.GetCommit(ctx, g.Owner, g.Repo, sha)
+		if err != nil {
+			return ChecksPending, 0, err
+		}
+		head, _, err := g.Git.GetCommit(ctx, g.Owner, g.Repo, p.GetHead().GetSHA())
+		if err != nil {
+			return ChecksPending, 0, err
+		}
+		if head.GetTree().GetSHA() != merged.GetTree().GetSHA() {
+			return ChecksPending, 0, nil
+		}
+		checks, err := g.Checks(ctx, head.GetSHA())
+		return checks, p.GetNumber(), err
+	}
+	return ChecksPending, 0, nil
+}
+
 // DeployCheck names the check run reporting a commit's deploy. Checks
 // ignores it, as it isn't a Chainguard Checks run.
 const DeployCheck = "Home Assistant deploy"
