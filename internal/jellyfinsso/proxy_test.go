@@ -548,3 +548,26 @@ func TestProxySendsToSignIn(t *testing.T) {
 		})
 	}
 }
+
+// TestRouteOfResolvesDotSegments checks that a path with dot segments, which
+// the proxy forwards and Jellyfin resolves, routes as the path Jellyfin
+// serves.
+func TestRouteOfResolvesDotSegments(t *testing.T) {
+	for _, tc := range []struct {
+		method, path string
+		want         route
+	}{
+		{http.MethodPost, "/x/../Users/AuthenticateByName", passwordLogin},
+		{http.MethodPost, "/x/../Users/AuthenticateWithQuickConnect", quickConnectLogin},
+		{http.MethodGet, "/x/../Items/abc/PlaybackInfo", streamURLs},
+		{http.MethodPost, "/Users/./ForgotPassword", refused},
+		{http.MethodPost, "/x/%2e%2e/Users/abc/Authenticate", refused},
+		{http.MethodGet, "/Items/abc/PlaybackInfo/", streamURLs},
+		{http.MethodGet, "/Items/Latest", forward},
+	} {
+		r := httptest.NewRequest(tc.method, "http://jellyfin"+tc.path, nil)
+		if got := routeOf(r); got != tc.want {
+			t.Errorf("routeOf(%s %s) = %v, want %v", tc.method, tc.path, got, tc.want)
+		}
+	}
+}

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -131,26 +132,28 @@ var userAuthenticate = regexp.MustCompile(`^/users/[^/]+/authenticate$`)
 var itemPlaybackInfo = regexp.MustCompile(`^/items/[^/]+/playbackinfo$`)
 
 // routeOf returns the route of r, matching its path as ASP.NET does,
-// without case or a trailing slash.
+// without case or a trailing slash, and with dot segments resolved: the
+// proxy forwards them, and Kestrel resolves them before routing, so
+// /x/../Users/AuthenticateByName must match as /Users/AuthenticateByName.
 func routeOf(r *http.Request) route {
-	path := strings.TrimSuffix(strings.ToLower(r.URL.Path), "/")
+	clean := strings.TrimSuffix(strings.ToLower(path.Clean(r.URL.Path)), "/")
 	switch {
 	case (r.Method == http.MethodGet || r.Method == http.MethodHead) && (r.URL.Path == "/web/" || r.URL.Path == "/web/index.html"):
 		return webPage
 	case (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path == "/web/config.json":
 		return webConfig
-	case path == "/users/authenticatebyname":
+	case clean == "/users/authenticatebyname":
 		return passwordLogin
-	case path == "/users/authenticatewithquickconnect":
+	case clean == "/users/authenticatewithquickconnect":
 		return quickConnectLogin
-	case path == "/sessions/logout":
+	case clean == "/sessions/logout":
 		return logout
-	case (r.Method == http.MethodGet || r.Method == http.MethodPost) && itemPlaybackInfo.MatchString(path),
-		r.Method == http.MethodPost && path == "/livestreams/open":
+	case (r.Method == http.MethodGet || r.Method == http.MethodPost) && itemPlaybackInfo.MatchString(clean),
+		r.Method == http.MethodPost && clean == "/livestreams/open":
 		return streamURLs
-	case r.Method == http.MethodGet && strings.HasSuffix(path, ".m3u8"):
+	case r.Method == http.MethodGet && strings.HasSuffix(clean, ".m3u8"):
 		return streamURLs
-	case path == "/users/forgotpassword", path == "/users/forgotpassword/pin", userAuthenticate.MatchString(path):
+	case clean == "/users/forgotpassword", clean == "/users/forgotpassword/pin", userAuthenticate.MatchString(clean):
 		return refused
 	}
 	return forward
