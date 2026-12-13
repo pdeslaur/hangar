@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="SpliitForYNAB — 1. Split-to-Ledger Bridge">
+  <title>SpliitForYNAB — 1. Split-to-Ledger Bridge</title>
+  <defs>
+    <linearGradient id="s1-em" x1="48" y1="96" x2="216" y2="396" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="s1-em2" x1="48" y1="260" x2="216" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <linearGradient id="s1-in" x1="296" y1="96" x2="464" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#3730A3"/>
+    </linearGradient>
+    <linearGradient id="s1-ar" x1="184" y1="256" x2="328" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="50%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+  </defs>
+  <!-- Left: Spliit split expense halves (upper + lower separated by clean transparent split) -->
+  <rect x="44" y="96" width="164" height="142" rx="28" fill="url(#s1-em)"/>
+  <rect x="44" y="274" width="164" height="142" rx="28" fill="url(#s1-em2)"/>
+  <!-- Subtle horizontal receipt bars cut in bright mint -->
+  <rect x="76" y="136" width="84" height="18" rx="9" fill="#ECFDF5" fill-opacity="0.9"/>
+  <rect x="76" y="172" width="56" height="16" rx="8" fill="#ECFDF5" fill-opacity="0.6"/>
+  <rect x="76" y="314" width="84" height="18" rx="9" fill="#ECFDF5" fill-opacity="0.9"/>
+  <rect x="76" y="350" width="56" height="16" rx="8" fill="#ECFDF5" fill-opacity="0.6"/>
+
+  <!-- Right: YNAB budget ledger card -->
+  <rect x="304" y="96" width="164" height="320" rx="28" fill="url(#s1-in)"/>
+  <!-- Cleared checkmark badge inside YNAB card -->
+  <circle cx="386" cy="196" r="44" fill="#34D399"/>
+  <path d="M366 196 L380 210 L408 180" fill="none" stroke="#064E3B" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Budget ledger lines -->
+  <rect x="336" y="278" width="100" height="18" rx="9" fill="#EEF2FF" fill-opacity="0.92"/>
+  <rect x="336" y="316" width="76" height="16" rx="8" fill="#EEF2FF" fill-opacity="0.65"/>
+  <rect x="336" y="352" width="52" height="16" rx="8" fill="#A5B4FC" fill-opacity="0.7"/>
+
+  <!-- Center: Crisp sync arrow bridging Spliit -> YNAB -->
+  <path d="M226 256 H282 M262 228 L290 256 L262 284" fill="none" stroke="url(#s1-ar)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
