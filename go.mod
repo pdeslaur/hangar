@@ -3,7 +3,7 @@ module github.com/pdeslaur/hangar
 go 1.27.4
 
 require (
-	chainguard.dev/sdk v0.5.54
+	chainguard.dev/sdk v0.5.59
 	github.com/aws/aws-sdk-go-v2 v1.49.1
 	github.com/aws/aws-sdk-go-v2/config v1.33.30
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.118.1
@@ -20,7 +20,7 @@ require (
 	go.mau.fi/util v0.11.1
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/oauth2 v0.38.0
-	google.golang.org/grpc v1.85.1
+	google.golang.org/grpc v1.86.0
 	gorm.io/driver/sqlite v1.6.0
 	gorm.io/gorm v1.31.2
 	maunium.net/go/mautrix v0.33.0
