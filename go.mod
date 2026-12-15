@@ -1,6 +1,6 @@
 module github.com/pdeslaur/hangar
 
-go 1.27.4
+go 1.27.5
 
 require (
 	chainguard.dev/sdk v0.5.64
@@ -12,11 +12,11 @@ require (
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/google/go-github/v93 v93.0.0
-	github.com/pdeslaur/cloudflare-sts v0.27.0
+	github.com/pdeslaur/cloudflare-sts v0.27.1
 	github.com/rs/zerolog v1.35.1
 	github.com/sethvargo/go-envconfig/v2 v2.0.0
 	github.com/spiffe/go-spiffe/v2 v2.10.0
-	github.com/spiffe/spire-api-sdk v1.16.0
+	github.com/spiffe/spire-api-sdk v1.16.1
 	go.mau.fi/util v0.11.1
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/oauth2 v0.38.0
