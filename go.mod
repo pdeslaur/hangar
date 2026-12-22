@@ -16,7 +16,7 @@ require (
 	github.com/rs/zerolog v1.35.1
 	github.com/sethvargo/go-envconfig/v2 v2.0.0
 	github.com/spiffe/go-spiffe/v2 v2.11.0
-	github.com/spiffe/spire-api-sdk v1.16.1
+	github.com/spiffe/spire-api-sdk v1.17.0
 	go.mau.fi/util v0.12.0
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/oauth2 v0.38.0
