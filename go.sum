@@ -144,8 +144,8 @@ github.com/sethvargo/go-envconfig/v2 v2.0.0 h1:LYemMAcGZzti3XYlEM3xCr+dt+HIoEQHl
 github.com/sethvargo/go-envconfig/v2 v2.0.0/go.mod h1:pOBv/gjpT33Po+zZzuU11A4Wps5AWN/RkZg5fyUW6CU=
 github.com/spiffe/go-spiffe/v2 v2.11.0 h1:ulVvfEzfC4LciP8OxUBpSbqDyA6fxvoYZyufwPA5gME=
 github.com/spiffe/go-spiffe/v2 v2.11.0/go.mod h1:8M1L5mdmOJqNshL6Z40lT4LI4YheIaPyH+mqW+coEl8=
-github.com/spiffe/spire-api-sdk v1.16.1 h1:c8rDT13TCx4gTIFbWDmrV23tMxvvxoplgMEvB1g+zAA=
-github.com/spiffe/spire-api-sdk v1.16.1/go.mod h1:9hXJcMzatM1KwAtBDO3s6HccDCic++/5c2yOc5Iln8Y=
+github.com/spiffe/spire-api-sdk v1.17.0 h1:hihV8+F7mHGRbfRSF4yetMZ8mnVBL/bnM8KK3eh8+Ec=
+github.com/spiffe/spire-api-sdk v1.17.0/go.mod h1:9hXJcMzatM1KwAtBDO3s6HccDCic++/5c2yOc5Iln8Y=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 github.com/tidwall/gjson v1.21.3 h1:bYKfzcNCbYJyQCX44C/UlsyOWjKG4rg9hYh91T7ciyk=
