@@ -3,7 +3,7 @@ module github.com/pdeslaur/hangar
 go 1.27.5
 
 require (
-	chainguard.dev/sdk v0.5.121
+	chainguard.dev/sdk v0.5.122
 	github.com/aws/aws-sdk-go-v2 v1.51.1
 	github.com/aws/aws-sdk-go-v2/config v1.34.2
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.2
