@@ -3,7 +3,7 @@ module github.com/pdeslaur/hangar
 go 1.27.5
 
 require (
-	chainguard.dev/sdk v0.5.127
+	chainguard.dev/sdk v0.5.130
 	github.com/aws/aws-sdk-go-v2 v1.51.2
 	github.com/aws/aws-sdk-go-v2/config v1.34.3
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.3
@@ -11,7 +11,7 @@ require (
 	github.com/emersion/go-smtp v0.26.0
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-jose/go-jose/v4 v4.1.9
-	github.com/google/go-github/v93 v93.0.0
+	github.com/google/go-github/v94 v94.0.0
 	github.com/pdeslaur/cloudflare-sts v0.27.1
 	github.com/rs/zerolog v1.35.1
 	github.com/sethvargo/go-envconfig/v2 v2.0.0

@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/chainguard-dev/clog"
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/pdeslaur/hangar/internal/haconfig"
 	"github.com/pdeslaur/hangar/internal/haconfig/integration"
 	"github.com/pdeslaur/hangar/internal/systemd"
