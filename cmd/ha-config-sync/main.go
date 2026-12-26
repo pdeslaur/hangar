@@ -16,13 +16,12 @@ import (
 	"time"
 
 	"github.com/chainguard-dev/clog"
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/pdeslaur/hangar/internal/haconfig"
 	"github.com/pdeslaur/hangar/internal/haconfig/integration"
 	"github.com/pdeslaur/hangar/internal/systemd"
 	"github.com/sethvargo/go-envconfig/v2"
 	"github.com/spiffe/go-spiffe/v2/workloadapi"
-	"golang.org/x/oauth2"
 )
 
 type config struct {
@@ -87,7 +86,7 @@ func run(ctx context.Context, cfg *config) error {
 	defer svids.Close()
 	tokens := haconfig.OctoSTS(ctx, svids, cfg.OctoSTSURL, cfg.OctoSTSAudience, cfg.Repository, cfg.Identity)
 	client, err := github.NewClient(
-		github.WithHTTPClient(oauth2.NewClient(ctx, tokens)),
+		github.WithTokenSource(tokens),
 		github.WithTimeout(2*time.Minute),
 	)
 	if err != nil {

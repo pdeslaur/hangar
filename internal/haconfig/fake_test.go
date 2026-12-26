@@ -20,7 +20,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 )
 
 // fakeGitHub is a repository, served as the REST API GitHub client uses.

@@ -16,7 +16,7 @@ import (
 
 	"github.com/chainguard-dev/clog"
 	"github.com/fsnotify/fsnotify"
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 )
 
 // Syncer carries the UI files' edits to the repository, as a pull request

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 )
 
 // GitHub is the configuration's repository, through go-github. Its methods
@@ -116,7 +116,7 @@ const DeployCheck = "Home Assistant deploy"
 // Report adds a completed DeployCheck run to sha: conclusion is success,
 // skipped or failure, and title and summary its output.
 func (g *GitHub) Report(ctx context.Context, sha, conclusion, title, summary string) error {
-	_, _, err := g.Client.Checks.CreateCheckRun(ctx, g.Owner, g.Repo, github.CreateCheckRunOptions{
+	_, _, err := g.Client.Checks.CreateCheckRun(ctx, g.Owner, g.Repo, github.CreateCheckRunRequest{
 		Name:        DeployCheck,
 		HeadSHA:     sha,
 		Status:      new("completed"),
