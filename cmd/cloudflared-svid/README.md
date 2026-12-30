@@ -26,4 +26,4 @@ Runs a [Cloudflare tunnel](https://developers.cloudflare.com/cloudflare-one/conn
 
 ## Image
 
-`ghcr.io/pdeslaur/cloudflared-svid`, for `linux/amd64` and `linux/arm64`, tagged `latest` and with the short commit SHA, on Cloudflare's [`cloudflare/cloudflared`](https://hub.docker.com/r/cloudflare/cloudflared) image for cloudflared itself. See [Images](../../README.md#images) for how it's built and how to verify its signature.
+`ghcr.io/pdeslaur/cloudflared-svid`, for `linux/amd64` and `linux/arm64`, tagged `latest`, on Cloudflare's [`cloudflare/cloudflared`](https://hub.docker.com/r/cloudflare/cloudflared) image for cloudflared itself. See [Images](../../README.md#images) for how it's built and how to verify its signature.

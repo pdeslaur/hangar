@@ -72,4 +72,4 @@ TUWUNEL_IMAGE=ghcr.io/matrix-construct/tuwunel:latest go test -tags goolm ./cmd/
 
 ## Image
 
-`ghcr.io/pdeslaur/matrix-relay`, for `linux/amd64` and `linux/arm64`, tagged `latest` and with the short commit SHA. See [Images](../../README.md#images) for how it's built and how to verify its signature.
+`ghcr.io/pdeslaur/matrix-relay`, for `linux/amd64` and `linux/arm64`, tagged `latest`. See [Images](../../README.md#images) for how it's built and how to verify its signature.

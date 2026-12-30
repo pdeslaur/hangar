@@ -25,4 +25,4 @@ Anything in its pod can send as `PROFILE`: it listens on loopback, without authe
 
 ## Image
 
-`ghcr.io/pdeslaur/smtp-relay`, for `linux/amd64` and `linux/arm64`, tagged `latest` and with the short commit SHA. See [Images](../../README.md#images) for how it's built and how to verify its signature.
+`ghcr.io/pdeslaur/smtp-relay`, for `linux/amd64` and `linux/arm64`, tagged `latest`. See [Images](../../README.md#images) for how it's built and how to verify its signature.

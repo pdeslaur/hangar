@@ -4,7 +4,7 @@ Go service that imports [Spliit Cloud](https://github.com/antonio-ivanovski/spli
 
 ## Image
 
-`ghcr.io/pdeslaur/spliitforynab`, for `linux/amd64` and `linux/arm64`, tagged `latest` and with the short commit SHA. See [Images](../../README.md#images) for how it's built and how to verify its signature.
+`ghcr.io/pdeslaur/spliitforynab`, for `linux/amd64` and `linux/arm64`, tagged `latest`. See [Images](../../README.md#images) for how it's built and how to verify its signature.
 
 ## Usage
 
