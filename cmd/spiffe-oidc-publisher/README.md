@@ -34,4 +34,4 @@ It tells systemd it's ready, through `NOTIFY_SOCKET`, once it has published the 
 
 ## Image
 
-`ghcr.io/pdeslaur/spiffe-oidc-publisher`, for `linux/amd64` and `linux/arm64`, tagged `latest` and with the short commit SHA. See [Images](../../README.md#images) for how it's built and how to verify its signature.
+`ghcr.io/pdeslaur/spiffe-oidc-publisher`, for `linux/amd64` and `linux/arm64`, tagged `latest`. See [Images](../../README.md#images) for how it's built and how to verify its signature.

@@ -105,4 +105,4 @@ TUWUNEL_IMAGE=ghcr.io/matrix-construct/tuwunel:latest go test ./cmd/tuwunel-svid
 
 ## Image
 
-`ghcr.io/pdeslaur/tuwunel-svid-sts`, for `linux/amd64` and `linux/arm64`, tagged `latest` and with the short commit SHA. See [Images](../../README.md#images) for how it's built and how to verify its signature.
+`ghcr.io/pdeslaur/tuwunel-svid-sts`, for `linux/amd64` and `linux/arm64`, tagged `latest`. See [Images](../../README.md#images) for how it's built and how to verify its signature.

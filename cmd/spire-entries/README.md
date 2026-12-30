@@ -41,7 +41,7 @@ It exits non-zero if any entry fails, after attempting all of them.
 
 ## Image
 
-`ghcr.io/pdeslaur/spire-entries`, for `linux/amd64` and `linux/arm64`, tagged `latest` and with the short commit SHA. See [Images](../../README.md#images) for how it's built and how to verify its signature.
+`ghcr.io/pdeslaur/spire-entries`, for `linux/amd64` and `linux/arm64`, tagged `latest`. See [Images](../../README.md#images) for how it's built and how to verify its signature.
 
 ## Usage
 

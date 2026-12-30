@@ -63,4 +63,4 @@ It tells systemd it's ready, through `NOTIFY_SOCKET`, once it listens.
 
 ## Image
 
-`ghcr.io/pdeslaur/seerr-sso`, for `linux/amd64` and `linux/arm64`, tagged `latest` and with the short commit SHA. See [Images](../../README.md#images) for how it's built and how to verify its signature.
+`ghcr.io/pdeslaur/seerr-sso`, for `linux/amd64` and `linux/arm64`, tagged `latest`. See [Images](../../README.md#images) for how it's built and how to verify its signature.
