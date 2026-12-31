@@ -19,55 +19,27 @@ to `ghcr.io/pdeslaur/<service>`.
 | [spliitforynab](cmd/spliitforynab) | Imports Spliit Cloud group expenses into YNAB. |
 | [tuwunel-svid-sts](cmd/tuwunel-svid-sts) | Exchanges SPIFFE JWT-SVIDs for Matrix access tokens. |
 
-Each service is a command under `cmd/`, documented in its own README, with its
-packages under `internal/`. They share one Go module.
-
-## Testing
-
-mautrix needs the `goolm` build tag for its olm in Go, so set it for the whole
-module:
-
-```sh
-GOFLAGS=-tags=goolm go test ./...
-```
-
-Tests that need a real [tuwunel](https://github.com/matrix-construct/tuwunel),
-[Jellyfin](https://jellyfin.org) or [Home Assistant](https://www.home-assistant.io)
-run with docker when `TUWUNEL_IMAGE`, `JELLYFIN_IMAGE`, a linuxserver.io
-Jellyfin image, or `HOMEASSISTANT_IMAGE` names one:
-
-```sh
-GOFLAGS=-tags=goolm \
-    TUWUNEL_IMAGE=ghcr.io/matrix-construct/tuwunel:latest \
-    JELLYFIN_IMAGE=lscr.io/linuxserver/jellyfin:latest \
-    HOMEASSISTANT_IMAGE=ghcr.io/home-assistant/home-assistant:stable \
-    go test ./...
-```
-
-CI runs the tests with the race detector and against tuwunel, Jellyfin and
-Home Assistant, and checks that the code is formatted with `gofmt`, that
-`go.mod` is tidy, and that `go vet`, [staticcheck](https://staticcheck.dev) and
-[govulncheck](https://go.dev/doc/security/vuln/) find nothing.
+Each service's README covers how to configure and run it.
 
 ## Images
 
-The [build workflow](.github/workflows/build.yaml) builds every command under
-`cmd/` on [`cgr.dev/chainguard/static`](https://images.chainguard.dev/directory/image/static/overview),
-except cloudflared-svid, which builds on
-Cloudflare's [`cloudflare/cloudflared`](https://hub.docker.com/r/cloudflare/cloudflared) (see [`.ko.yaml`](.ko.yaml)),
-for `linux/amd64` and `linux/arm64`, and publishes each to
-`ghcr.io/pdeslaur/<command>`, tagged `latest`. It rebuilds them daily to pick up
-base image fixes, and signs them with [cosign](https://github.com/sigstore/cosign)
-keyless signing. The binaries don't hold the commit they're built from, so an
-image's digest changes only when its code, dependencies, Go or base image do,
-and a digest already signed isn't signed again. Verify one with:
+Each service's image is published to `ghcr.io/pdeslaur/<service>`, tagged
+`latest`, for `linux/amd64` and `linux/arm64`. Images are built on
+[`cgr.dev/chainguard/static`](https://images.chainguard.dev/directory/image/static/overview),
+except cloudflared-svid's, which is built on Cloudflare's
+[`cloudflare/cloudflared`](https://hub.docker.com/r/cloudflare/cloudflared).
+They're rebuilt daily to pick up base image fixes.
+
+The [build workflow](.github/workflows/build.yaml) signs them with
+[cosign](https://github.com/sigstore/cosign) keyless signing. Verify one with:
 
 ```sh
-cosign verify ghcr.io/pdeslaur/<command>:latest \
+cosign verify ghcr.io/pdeslaur/<service>:latest \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     --certificate-identity https://github.com/pdeslaur/hangar/.github/workflows/build.yaml@refs/heads/main
 ```
 
-[Renovate](https://github.com/pdeslaur/renovate) checks for Go module and
-GitHub Actions updates daily, and its pull requests merge themselves once the
-required checks pass.
+## Contributing
+
+[AGENTS.md](AGENTS.md) covers the repository's layout, the checks a pull request
+must pass and how to run them, and how the images are built.
