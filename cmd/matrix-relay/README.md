@@ -58,16 +58,16 @@ Under systemd, with `Notify=true`, it tells systemd it's ready once it has synce
 
 ## Testing
 
-From the repository's root, with the `goolm` build tag mautrix needs for its olm in Go:
+From the repository's root:
 
 ```sh
-go test -tags goolm ./cmd/matrix-relay/... ./internal/relay/... ./internal/sts/... ./internal/systemd/...
+go test ./cmd/matrix-relay/... ./internal/relay/... ./internal/sts/... ./internal/systemd/...
 ```
 
 To also test against a real tuwunel, run with docker and an image: it checks logins, renewals, restarts, invites, cross-signing, replacing earlier cross-signing keys, and messages both ways in encrypted rooms.
 
 ```sh
-TUWUNEL_IMAGE=ghcr.io/matrix-construct/tuwunel:latest go test -tags goolm ./cmd/matrix-relay/... ./internal/relay/... ./internal/sts/... ./internal/systemd/...
+TUWUNEL_IMAGE=ghcr.io/matrix-construct/tuwunel:latest go test ./cmd/matrix-relay/... ./internal/relay/... ./internal/sts/... ./internal/systemd/...
 ```
 
 ## Image

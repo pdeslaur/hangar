@@ -9,10 +9,6 @@ on:
         - cron: "0 7 * * *"
     workflow_dispatch:
 
-env:
-    # goolm is mautrix's olm in Go; without it, mautrix needs libolm and cgo.
-    GOFLAGS: -tags=goolm
-
 permissions:
     contents: read
 
@@ -86,7 +82,7 @@ jobs:
             - name: Build and push
               env:
                   KO_DOCKER_REPO: ghcr.io/${{ github.repository_owner }}
-                  GOFLAGS: ${{ env.GOFLAGS }} -buildvcs=false
+                  GOFLAGS: -buildvcs=false
                   IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/build.yaml@${{ github.ref }}
                   SOURCE: https://github.com/${{ github.repository }}
               run: |

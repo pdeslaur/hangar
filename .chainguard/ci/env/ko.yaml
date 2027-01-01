@@ -7,9 +7,6 @@ environment:
     - build-base
     - git
     - ko
-  vars:
-    # goolm is mautrix's olm in Go; without it, mautrix needs libolm and cgo.
-    GOFLAGS: -tags=goolm
   caches:
     gobuild: {}
     gomod: {}
