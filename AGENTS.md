@@ -12,9 +12,9 @@ There is one Go module, at the Go version [`go.mod`](go.mod) names.
 | `cmd/<service>/` | A service's command and its README. Every command is built into an image. |
 | `internal/` | The services' packages, some of them shared. |
 | [`.chainguard/ci/go.yaml`](.chainguard/ci/go.yaml) | The checks pull requests must pass. |
-| [`.chainguard/ci/env/`](.chainguard/ci/env) | The packages and variables those checks run with. |
+| [`.chainguard/ci/env/`](.chainguard/ci/env) | The packages those checks run with. |
 | [`.github/workflows/build.yaml`](.github/workflows/build.yaml) | Builds, publishes and signs the images. It doesn't check pull requests. |
-| [`.ko.yaml`](.ko.yaml) | The images' base images, platforms and build flags. |
+| [`.ko.yaml`](.ko.yaml) | The images' base images and platforms. |
 
 The README's table lists every service: add new ones to it.
 
@@ -42,9 +42,6 @@ changes a check there updates it here too.
 `gofmt` and `gopls` exit zero even when they find something. CI fails if they
 print anything, so read their output, not their exit status. `go run` can print
 download progress to stderr, which doesn't count.
-
-CI also sets `GOFLAGS=-tags=goolm`. You don't need it: mautrix uses goolm, its
-olm in Go, unless the `libolm` tag is set.
 
 ## Tests
 
