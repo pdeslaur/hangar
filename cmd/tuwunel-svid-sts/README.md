@@ -47,10 +47,11 @@ With `expire_access_token`, the access tokens it hands out last tuwunel's `acces
 
 A request may name the device to log in on, `{"device_id": "..."}`, of letters, digits, `.`, `_` and `-`; without one, tuwunel creates a device for each login.
 
-Unlike the Matrix spec says, tuwunel doesn't end a device's access tokens when it logs in on it again: it adds one, and the earlier ones last until they expire. Logging out ends them all, since tuwunel deletes the device. So a bot rotates its token one of two ways:
+Logging in again on a device ends its earlier access token and keeps its keys. So a bot rotates its token by logging in again on its device, first logging in without one to have tuwunel create it. That also ends a token someone else got on that device, like by replaying an SVID. A request still carrying the earlier token is refused with `M_UNKNOWN_TOKEN`: the bot sends it again with the new one. Two processes can't share a device, since each one's login ends the other's token.
 
-- **With end-to-end encryption**, it logs in again on the device it keeps keys for, first logging in without one to have tuwunel create it: the device keeps its keys, and earlier tokens last until they expire.
-- **Without**, it logs out with the old token, then exchanges a fresh SVID: that also ends any token someone else got for it, like by replaying an SVID, but deleting the device drops its keys.
+That's since tuwunel 2.1.2: before, the earlier tokens lasted until they expired.
+
+Logging out ends the token too, but tuwunel deletes the device, which drops its keys.
 
 ## Configuration
 

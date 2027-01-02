@@ -77,6 +77,8 @@ type Relay struct {
 	crypto  *cryptohelper.CryptoHelper
 	// token is the access token requests carry, replaced as it's renewed.
 	token atomic.Pointer[string]
+	// renewing is held while the access token is renewed.
+	renewing sync.Mutex
 	// expiresIn is how long the first access token lasts.
 	expiresIn time.Duration
 	// started is when it started: it forwards no message older.
@@ -159,7 +161,7 @@ func (r *Relay) open(ctx context.Context, pickleKey []byte) error {
 	r.cli.Log = r.cfg.Log
 	// Requests carry the current access token, which the client doesn't
 	// hold, so that renewing it doesn't race them.
-	r.cli.Client = &http.Client{Transport: &bearer{token: &r.token, next: http.DefaultTransport}}
+	r.cli.Client = &http.Client{Transport: &bearer{token: &r.token, renewing: &r.renewing, next: http.DefaultTransport}}
 	r.cli.Store = store
 	r.cli.StateStore = state
 	syncer := &syncer{DefaultSyncer: mautrix.NewDefaultSyncer(), synced: sync.OnceFunc(func() { close(r.ready) })}
@@ -347,13 +349,17 @@ func (r *Relay) renew(ctx context.Context) {
 				return
 			case <-time.After(wait):
 			}
+			r.renewing.Lock()
 			session, err := r.cfg.Login(ctx, r.cli.DeviceID)
+			if err == nil {
+				r.token.Store(&session.AccessToken)
+			}
+			r.renewing.Unlock()
 			if err != nil {
 				clog.ErrorContext(ctx, "renewing the access token", "error", err)
 				wait = time.Minute
 				continue
 			}
-			r.token.Store(&session.AccessToken)
 			expiresIn = session.ExpiresIn()
 			clog.InfoContext(ctx, "renewed the access token", "expires_in", expiresIn)
 			break
@@ -460,14 +466,40 @@ func (s *syncer) ProcessResponse(ctx context.Context, res *mautrix.RespSync, sin
 	return nil
 }
 
-// bearer authorizes requests with the current access token.
+// bearer authorizes requests with the current access token. Renewing it ends
+// the one before, so it sends a request refused meanwhile again, with the new
+// one: mautrix stops syncing when its access token is refused.
 type bearer struct {
-	token *atomic.Pointer[string]
-	next  http.RoundTripper
+	token    *atomic.Pointer[string]
+	renewing *sync.Mutex
+	next     http.RoundTripper
 }
 
 func (b *bearer) RoundTrip(req *http.Request) (*http.Response, error) {
+	token := b.token.Load()
+	resp, err := b.send(req, *token)
+	if err != nil || resp.StatusCode != http.StatusUnauthorized || (req.Body != nil && req.GetBody == nil) {
+		return resp, err
+	}
+	// The new access token is known once the renewal is done.
+	b.renewing.Lock()
+	renewed := b.token.Load()
+	b.renewing.Unlock()
+	if renewed == token {
+		return resp, nil
+	}
+	resp.Body.Close()
+	if req.Body != nil {
+		req = req.Clone(req.Context())
+		if req.Body, err = req.GetBody(); err != nil {
+			return nil, err
+		}
+	}
+	return b.send(req, *renewed)
+}
+
+func (b *bearer) send(req *http.Request, token string) (*http.Response, error) {
 	req = req.Clone(req.Context())
-	req.Header.Set("Authorization", "Bearer "+*b.token.Load())
+	req.Header.Set("Authorization", "Bearer "+token)
 	return b.next.RoundTrip(req)
 }

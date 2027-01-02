@@ -6,7 +6,7 @@ Built on [mautrix-go](https://github.com/mautrix/go), with its olm in Go, so wit
 
 ## How it works
 
-- **Login.** It fetches a JWT-SVID for `STS_AUDIENCE` from the Workload API and exchanges it at `STS_URL` for an access token, on the device its store holds; the first time, on a device the homeserver creates. Once four fifths of the token's lifetime has passed, it logs in again on the same device, which keeps its keys, retrying every minute while that fails.
+- **Login.** It fetches a JWT-SVID for `STS_AUDIENCE` from the Workload API and exchanges it at `STS_URL` for an access token, on the device its store holds; the first time, on a device the homeserver creates. Once four fifths of the token's lifetime has passed, it logs in again on the same device, which keeps its keys and ends the earlier token, retrying every minute while that fails. It sends requests refused meanwhile again, with the new token.
 - **Encryption.** Its crypto store, in `STORE_DIR`, holds the device's keys and the rooms' keys. Their secrets are encrypted with a key generated the first time, `pickle.key`, beside the store, as mautrix's bridges do: it protects a copy of the database alone, not of the whole directory.
 - **Cross-signing.** The first time, it generates cross-signing keys for its user, keeping them in its store. It publishes them whenever its user has other keys, or none, and signs its device with them, so that clients show its messages as its user's rather than an unverified device's. Replacing a user's keys, such as a client's from before the relay, or its own from a store it lost, needs user-interactive auth, which the user, without a password, can't complete: it replaces them through tuwunel-svid-sts's [`cross-signing-keys`](../tuwunel-svid-sts/README.md#replacing-cross-signing-keys). Clients that saw the earlier keys show that its user's identity changed.
 - **Rooms.** It joins the rooms a user in `ALLOWED_USERS` invites it to, and declines other invites.
@@ -19,7 +19,7 @@ Built on [mautrix-go](https://github.com/mautrix/go), with its olm in Go, so wit
 - It trusts the homeserver for its users' cross-signing keys: it goes on trusting the devices of a user who resets theirs, which the homeserver needs user-interactive auth for, but a homeserver that forges a user's keys could forge their devices too.
 - `STORE_DIR` holds keys that read the rooms it's in, its user's cross-signing keys, and the key that encrypts them: keep it in a volume only its pod reads. Losing it, the relay makes its user a new identity the next time it starts.
 - `INBOUND_URL` receives messages decrypted: keep it in its pod too.
-- The device's tokens end only when they expire: logging out would delete the device, and its keys. See tuwunel-svid-sts's [devices and rotating access tokens](../tuwunel-svid-sts/README.md#devices-and-rotating-access-tokens).
+- The device's token ends when the relay logs in again, or when it expires: the relay never logs out, which would delete the device, and its keys. See tuwunel-svid-sts's [devices and rotating access tokens](../tuwunel-svid-sts/README.md#devices-and-rotating-access-tokens).
 
 ## API
 

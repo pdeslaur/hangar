@@ -202,6 +202,14 @@ func newInbound(t *testing.T) *inbound {
 // test ends, and waits for it to be ready.
 func startRelay(t *testing.T, url, dir string, logins *atomic.Int32, in *inbound) *Relay {
 	t.Helper()
+	r, _ := startStoppableRelay(t, url, dir, logins, in)
+	return r
+}
+
+// startStoppableRelay is startRelay, also returning a function stopping the
+// relay before the test ends.
+func startStoppableRelay(t *testing.T, url, dir string, logins *atomic.Int32, in *inbound) (*Relay, func()) {
+	t.Helper()
 	ctx := t.Context()
 	cfg := Config{
 		HomeserverURL:           url,
@@ -226,17 +234,18 @@ func startRelay(t *testing.T, url, dir string, logins *atomic.Int32, in *inbound
 			t.Errorf("running the relay: %v", err)
 		}
 	})
-	t.Cleanup(func() {
+	stop := sync.OnceFunc(func() {
 		cancel()
 		wg.Wait()
 		r.Close()
 	})
+	t.Cleanup(stop)
 	select {
 	case <-r.Ready():
 	case <-time.After(30 * time.Second):
 		t.Fatal("the relay never synced")
 	}
-	return r
+	return r, stop
 }
 
 // user is a user's client with end-to-end encryption, like Element.
@@ -487,7 +496,7 @@ func TestRelayRestart(t *testing.T) {
 	phil.crossSign(t)
 	var logins atomic.Int32
 
-	first := startRelay(t, url, store, &logins, nil)
+	first, stop := startStoppableRelay(t, url, store, &logins, nil)
 	device := first.DeviceID()
 	room := phil.createRoom(t, first.UserID())
 	waitFor(t, "the relay to join phil's room", func() bool {
@@ -500,8 +509,9 @@ func TestRelayRestart(t *testing.T) {
 	masterKeys := keys.MasterKeys[first.UserID()]
 	master := masterKeys.FirstKey()
 
-	// A second relay on the same store, as after a restart; the first
-	// stops when the test ends, which a restart wouldn't wait for.
+	// A second relay on the same store, as after a restart. The first stops
+	// before it, since the second's login ends its access token.
+	stop()
 	second := startRelay(t, url, store, &logins, nil)
 	if second.DeviceID() != device {
 		t.Errorf("restarted on %s, want %s", second.DeviceID(), device)

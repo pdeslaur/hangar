@@ -27,8 +27,8 @@ const maxRequest = 4 << 10
 // Request is the optional JSON body of a login request.
 type Request struct {
 	// DeviceID is the device to log in on, such as the one a client keeps
-	// end-to-end encryption keys for: logging in again on it adds an access
-	// token, keeping its keys. Without it, tuwunel creates a device.
+	// end-to-end encryption keys for: logging in again on it replaces its
+	// access token, keeping its keys. Without it, tuwunel creates a device.
 	DeviceID string `json:"device_id,omitempty"`
 }
 
