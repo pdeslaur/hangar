@@ -156,9 +156,7 @@ func TestTuwunel(t *testing.T) {
 		t.Errorf("whoami with the access token: %d", got)
 	}
 
-	// Logging in again on the same device adds an access token to it,
-	// unlike the spec says, leaving the first valid until the caller logs
-	// it out.
+	// Logging in again on the same device ends its first access token.
 	status, second := login(t, h, ca.svid(t, bot, testAudience, later), onDevice)
 	if status != http.StatusOK || second["device_id"] != device {
 		t.Fatalf("logging in as bot again: %d %v", status, second)
@@ -166,18 +164,17 @@ func TestTuwunel(t *testing.T) {
 	if got := call(t, http.MethodGet, whoami, second["access_token"].(string)); got != http.StatusOK {
 		t.Errorf("whoami with the second access token: %d", got)
 	}
-	if got := call(t, http.MethodGet, whoami, token); got != http.StatusOK {
-		t.Errorf("whoami with the first access token: %d", got)
+	if got := call(t, http.MethodGet, whoami, token); got != http.StatusUnauthorized {
+		t.Errorf("whoami with the first access token: %d, want %d", got, http.StatusUnauthorized)
 	}
 
-	// Logging out deletes the device, ending every access token on it.
+	// Logging out deletes the device, ending its access token.
+	token = second["access_token"].(string)
 	if got := call(t, http.MethodPost, url+"/_matrix/client/v3/logout", token); got != http.StatusOK {
-		t.Errorf("logging out the first access token: %d", got)
+		t.Errorf("logging out the second access token: %d", got)
 	}
-	for i, token := range []string{token, second["access_token"].(string)} {
-		if got := call(t, http.MethodGet, whoami, token); got != http.StatusUnauthorized {
-			t.Errorf("whoami with access token %d after logging out: %d, want %d", i+1, got, http.StatusUnauthorized)
-		}
+	if got := call(t, http.MethodGet, whoami, token); got != http.StatusUnauthorized {
+		t.Errorf("whoami with the second access token after logging out: %d, want %d", got, http.StatusUnauthorized)
 	}
 	status, third := login(t, h, ca.svid(t, bot, testAudience, later), onDevice)
 	if status != http.StatusOK {

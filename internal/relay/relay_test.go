@@ -2,12 +2,16 @@ package relay
 
 import (
 	"bytes"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestPickleKey(t *testing.T) {
@@ -39,6 +43,59 @@ func TestPickleKey(t *testing.T) {
 	}
 	if _, err := pickleKey(path); err == nil || !strings.Contains(err.Error(), "holds 5 bytes") {
 		t.Errorf("err = %v for a short key", err)
+	}
+}
+
+// TestBearer checks that a request refused while the access token is renewed
+// is sent again with the new one, and one refused otherwise isn't.
+func TestBearer(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		renew    bool
+		status   int
+		requests int32
+	}{
+		{name: "renewed", renew: true, status: http.StatusOK, requests: 2},
+		{name: "not renewed", status: http.StatusUnauthorized, requests: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var token atomic.Pointer[string]
+			var renewing sync.Mutex
+			before, after := "before", "after"
+			token.Store(&before)
+			var requests atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				if body, err := io.ReadAll(r.Body); err != nil || string(body) != "body" {
+					t.Errorf("body %q (%v), want %q", body, err, "body")
+				}
+				if r.Header.Get("Authorization") == "Bearer "+after {
+					return
+				}
+				if tc.renew {
+					// The renewal stores the new token after
+					// the homeserver ends the one before.
+					renewing.Lock()
+					go func() {
+						defer renewing.Unlock()
+						time.Sleep(50 * time.Millisecond)
+						token.Store(&after)
+					}()
+				}
+				w.WriteHeader(http.StatusUnauthorized)
+			}))
+			defer srv.Close()
+
+			cli := &http.Client{Transport: &bearer{token: &token, renewing: &renewing, next: http.DefaultTransport}}
+			resp, err := cli.Post(srv.URL, "text/plain", strings.NewReader("body"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != tc.status || requests.Load() != tc.requests {
+				t.Errorf("status %d after %d requests, want %d after %d", resp.StatusCode, requests.Load(), tc.status, tc.requests)
+			}
+		})
 	}
 }
 
